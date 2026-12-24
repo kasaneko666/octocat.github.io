@@ -1,0 +1,2719 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARCANE DUEL 100 - 魔法対戦バトル</title>
+  <!-- レトロなドットゴシックフォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet" />
+  <!-- PeerJS (WebRTC P2P 対戦通信用) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #05070a;
+      --panel-bg: #080c12;
+      --grid-line: #0d4a3a;
+      --grid-line-dim: #082b22;
+      --border-white: #e6f4f1;
+      --text-main: #edf7f5;
+      --text-muted: #8aa8a2;
+
+      /* オリジナルの4ボタンカラー */
+      --btn-phys: #22d3ee;   /* シアン */
+      --btn-magic: #c084fc;  /* バイオレット */
+      --btn-guard: #34d399;  /* エメラルド */
+      --btn-wait: #fbbf24;   /* アンバー */
+
+      --hp-player: #34d399;
+      --hp-enemy: #f43f5e;
+      --mp-color: #38bdf8;
+      --tp-color: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'DotGothic16', monospace, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .game-shell {
+      min-height: 100vh;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    /* ===== タイトル画面 ===== */
+    .title-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 20px;
+      border: 3px solid var(--border-white);
+      background:
+        linear-gradient(rgba(13, 74, 58, 0.14) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(13, 74, 58, 0.14) 1px, transparent 1px),
+        #05070a;
+      background-size: 28px 28px;
+      box-shadow: 0 0 0 4px #000, 0 0 36px rgba(34, 211, 238, 0.15);
+      min-height: 76vh;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .title-badge {
+      font-size: 13px;
+      letter-spacing: 0.25em;
+      color: var(--btn-phys);
+      border: 1px solid var(--btn-phys);
+      padding: 4px 12px;
+      margin-bottom: 18px;
+      background: rgba(34, 211, 238, 0.08);
+    }
+
+    .title-logo {
+      font-size: clamp(32px, 6vw, 56px);
+      letter-spacing: 0.08em;
+      margin: 0 0 10px;
+      text-shadow: 0 0 18px rgba(52, 211, 153, 0.45);
+    }
+
+    .title-sub {
+      font-size: clamp(14px, 2.3vw, 18px);
+      color: var(--text-muted);
+      max-width: 560px;
+      line-height: 1.7;
+      margin-bottom: 30px;
+    }
+
+    .start-btn {
+      font-family: inherit;
+      font-size: clamp(20px, 3vw, 26px);
+      letter-spacing: 0.15em;
+      padding: 14px 44px;
+      color: #051314;
+      background: linear-gradient(135deg, #22d3ee, #34d399);
+      border: 3px solid var(--border-white);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px #000, 0 0 24px rgba(34, 211, 238, 0.4);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.08);
+      box-shadow: 0 0 0 3px #000, 0 0 32px rgba(52, 211, 153, 0.6);
+    }
+
+    .start-btn:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    .code-battle-btn {
+      font-family: inherit;
+      font-size: clamp(16px, 2.4vw, 20px);
+      letter-spacing: 0.12em;
+      padding: 10px 32px;
+      margin-top: 12px;
+      color: var(--btn-magic);
+      background: #080c12;
+      border: 2px solid var(--btn-magic);
+      cursor: pointer;
+      box-shadow: 0 0 0 2px #000, 0 0 16px rgba(192, 132, 252, 0.25);
+      transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .code-battle-btn:hover {
+      background: rgba(192, 132, 252, 0.12);
+      transform: translateY(-2px);
+      box-shadow: 0 0 0 2px #000, 0 0 24px rgba(192, 132, 252, 0.45);
+    }
+
+    .title-rules {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 28px;
+      max-width: 680px;
+      width: 100%;
+      text-align: left;
+    }
+
+    .rule-chip {
+      border: 1px solid #1b4d42;
+      background: rgba(8, 12, 18, 0.9);
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #c5ded9;
+      line-height: 1.5;
+    }
+
+    .rule-chip strong {
+      display: block;
+      color: var(--btn-guard);
+      margin-bottom: 2px;
+      font-size: 14px;
+    }
+
+    /* ===== バトル画面 ===== */
+    .battle-screen {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .battle-screen.active {
+      display: flex;
+    }
+
+    .arena-wrapper {
+      display: grid;
+      grid-template-columns: 76px 1fr 76px;
+      gap: 10px;
+      min-height: 290px;
+      align-items: stretch;
+    }
+
+    .grid-pillar {
+      border: 2px solid var(--grid-line);
+      background:
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to right, var(--grid-line-dim) 1px, transparent 1px),
+        #030608;
+      background-size: 100% 32px, 24px 100%;
+      box-shadow: inset 0 0 18px rgba(13, 74, 58, 0.35);
+    }
+
+    .arena-center {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      border: 2px solid #193835;
+      background: #04070b;
+      padding: 12px;
+    }
+
+    .turn-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1c3a37;
+      padding-bottom: 6px;
+      font-size: 15px;
+    }
+
+    .turn-badge {
+      padding: 2px 10px;
+      border: 1px solid var(--btn-phys);
+      color: var(--btn-phys);
+      background: rgba(34, 211, 238, 0.08);
+      font-size: 13px;
+    }
+
+    .fighters-stage {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 0;
+    }
+
+    .fighter-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+      min-width: 110px;
+    }
+
+    .fighter-label {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+    }
+
+    .fighter-slot.active-turn .fighter-label {
+      color: var(--btn-wait);
+    }
+
+    .fighter-svg-box {
+      width: 104px;
+      height: 104px;
+      border: 2px solid #1f4448;
+      background: radial-gradient(circle at center, rgba(34, 211, 238, 0.12), transparent 70%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease;
+    }
+
+    .fighter-svg-box.enemy {
+      border-color: #4f202c;
+      background: radial-gradient(circle at center, rgba(244, 63, 94, 0.14), transparent 70%);
+    }
+
+    .fighter-slot.hit .fighter-svg-box {
+      animation: hitShake 0.35s ease;
+    }
+
+    .fighter-slot.magic-cast .fighter-svg-box {
+      animation: magicFlash 0.4s ease;
+    }
+
+    @keyframes hitShake {
+      0% { transform: translateX(0); filter: brightness(1.8); }
+      25% { transform: translateX(-8px); }
+      50% { transform: translateX(8px); }
+      75% { transform: translateX(-4px); }
+      100% { transform: translateX(0); filter: brightness(1); }
+    }
+
+    @keyframes magicFlash {
+      0% { filter: drop-shadow(0 0 0 rgba(192, 132, 252, 0)); }
+      50% { filter: drop-shadow(0 0 16px rgba(192, 132, 252, 0.95)) brightness(1.3); }
+      100% { filter: drop-shadow(0 0 0 rgba(192, 132, 252, 0)); }
+    }
+
+    .float-dmg {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 20px;
+      font-weight: bold;
+      white-space: nowrap;
+      pointer-events: none;
+      text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+      animation: floatUp 0.9s ease forwards;
+      z-index: 20;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 8px) scale(0.85); }
+      20% { opacity: 1; transform: translate(-50%, -8px) scale(1.1); }
+      100% { opacity: 0; transform: translate(-50%, -36px) scale(0.95); }
+    }
+
+    .vs-mark {
+      font-size: 20px;
+      color: var(--btn-wait);
+      border: 1px solid #3d3519;
+      padding: 4px 10px;
+      background: #0a0905;
+    }
+
+    .status-tags {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      min-height: 18px;
+    }
+
+    .status-tag {
+      font-size: 11px;
+      padding: 1px 6px;
+      border: 1px solid #385955;
+      background: #071014;
+      color: #d9f2ec;
+    }
+    .status-tag.bad { border-color: #fb7185; color: #fda4af; }
+    .status-tag.good { border-color: #34d399; color: #6ee7b7; }
+    .status-tag.guard { border-color: #38bdf8; color: #7dd3fc; }
+    .status-tag.summon { border-color: #c084fc; color: #e9d5ff; }
+
+    .enemy-stats-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .compact-stat-card {
+      border: 1px solid #244744;
+      background: #080d12;
+      padding: 8px 10px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .char-id {
+      font-size: 15px;
+      color: var(--text-main);
+    }
+
+    .char-apt {
+      font-size: 11px;
+      padding: 1px 6px;
+      border: 1px solid #3e6360;
+      color: #b7e4df;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      background: #141c24;
+      border: 1px solid #2f4346;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    /* ===== ダイアログ・サブメニュー ===== */
+    .dialog-box {
+      border: 4px solid var(--border-white);
+      background: #05080d;
+      padding: 12px 14px;
+      min-height: 145px;
+      box-shadow: 0 0 0 3px #000;
+    }
+
+    .log-line {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-main);
+    }
+    .log-line.accent { color: var(--btn-phys); }
+    .log-line.warn { color: var(--btn-wait); }
+    .log-line.dmg { color: #fda4af; }
+    .log-line.heal { color: #6ee7b7; }
+    .log-line.magic { color: #e9d5ff; }
+    .log-line.dim { color: var(--text-muted); font-size: 12px; }
+
+    .submenu-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #24403e;
+      font-size: 14px;
+      color: var(--btn-magic);
+    }
+
+    .back-btn {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 4px 10px;
+      background: #0f1720;
+      color: var(--text-main);
+      border: 1px solid var(--border-white);
+      cursor: pointer;
+    }
+
+    .magic-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .magic-card {
+      font-family: inherit;
+      text-align: left;
+      background: #091017;
+      border: 2px solid #2b4145;
+      color: var(--text-main);
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .magic-card:hover:not(:disabled) {
+      border-color: var(--btn-magic);
+      background: #141024;
+    }
+
+    .magic-card:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .magic-card.swapped-in {
+      border-color: var(--btn-phys);
+      box-shadow: inset 0 0 10px rgba(34, 211, 238, 0.25);
+    }
+
+    .magic-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .magic-attr-tag {
+      font-size: 10px;
+      padding: 1px 5px;
+      border: 1px solid #49666b;
+      color: #b7e4df;
+      white-space: nowrap;
+    }
+
+    .magic-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .magic-cost {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--btn-wait);
+    }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .guard-card {
+      font-family: inherit;
+      text-align: left;
+      background: #091412;
+      border: 2px solid var(--btn-guard);
+      color: var(--text-main);
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .guard-card:hover:not(:disabled) {
+      background: #0e241f;
+    }
+
+    .guard-card:disabled {
+      opacity: 0.4;
+      border-color: #2d423e;
+      cursor: not-allowed;
+    }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 7, 0.88);
+      z-index: 120;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-overlay.active { display: flex; }
+
+    .retro-modal {
+      border: 4px solid var(--border-white);
+      background: #05080d;
+      padding: 20px;
+      width: 100%;
+      max-width: 560px;
+      box-shadow: 0 0 0 3px #000, 0 0 36px rgba(34, 211, 238, 0.22);
+      position: relative;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid #243e3b;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .modal-title {
+      font-size: 22px;
+      margin: 0;
+      letter-spacing: 0.08em;
+      color: var(--btn-phys);
+    }
+
+    .online-choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 10px 0;
+    }
+
+    .online-panel-btn {
+      font-family: inherit;
+      padding: 20px 12px;
+      background: #091017;
+      border: 2px solid var(--border-white);
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .online-panel-btn:hover {
+      border-color: var(--btn-phys);
+      background: #0e1c26;
+    }
+
+    .online-panel-btn strong {
+      font-size: 18px;
+      color: var(--btn-phys);
+    }
+
+    .room-code-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 14px 0;
+      padding: 14px;
+      border: 2px dashed var(--btn-wait);
+      background: #0b1015;
+    }
+
+    .room-code-text {
+      font-size: clamp(26px, 5vw, 34px);
+      letter-spacing: 0.2em;
+      color: var(--btn-wait);
+    }
+
+    .room-input {
+      font-family: inherit;
+      font-size: 22px;
+      letter-spacing: 0.16em;
+      text-align: center;
+      width: 100%;
+      max-width: 240px;
+      padding: 10px 12px;
+      background: #090e14;
+      color: var(--text-main);
+      border: 2px solid var(--btn-phys);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .small-btn {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 6px 12px;
+      background: #0d161b;
+      color: var(--text-main);
+      border: 2px solid var(--border-white);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .small-btn:hover { background: #1a2a32; }
+    .small-btn.primary { border-color: var(--btn-guard); color: var(--btn-guard); }
+    .small-btn.warn { border-color: var(--btn-wait); color: var(--btn-wait); }
+    .small-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-note {
+      font-size: 14px;
+      color: #c7e2dc;
+      line-height: 1.6;
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .status-note.err { color: #fda4af; }
+
+    /* ===== リザルト画面 ===== */
+    .result-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 7, 0.9);
+      z-index: 110;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .result-overlay.active { display: flex; }
+
+    .result-card {
+      border: 4px solid var(--border-white);
+      background: #060a0e;
+      padding: 22px 20px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      text-align: left;
+      box-shadow: 0 0 40px rgba(34, 211, 238, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 2px solid #1e3b38;
+      padding-bottom: 12px;
+    }
+
+    .result-title {
+      font-size: clamp(26px, 4vw, 34px);
+      margin: 0 0 4px;
+      letter-spacing: 0.12em;
+    }
+
+    .result-sub-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .result-top-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .result-action-btn {
+      font-family: inherit;
+      font-size: 14px;
+      padding: 8px 16px;
+      cursor: pointer;
+      border: 2px solid var(--border-white);
+      background: #0b141a;
+      color: var(--text-main);
+      transition: transform 0.1s, background 0.12s;
+    }
+
+    .result-action-btn.primary {
+      border-color: var(--btn-phys);
+      color: var(--btn-phys);
+      background: rgba(34, 211, 238, 0.08);
+    }
+
+    .result-action-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .result-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .result-stat-box {
+      border: 1px solid #244744;
+      background: #091015;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .result-stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .result-stat-val {
+      font-size: 20px;
+      color: var(--text-main);
+    }
+
+    .result-stat-val.dmg { color: #fda4af; }
+    .result-stat-val.atk { color: var(--btn-phys); }
+    .result-stat-val.mp { color: #7dd3fc; }
+    .result-stat-val.tp { color: var(--btn-wait); }
+
+    .result-section-box {
+      border: 2px solid #1e3b38;
+      background: #04070a;
+      padding: 12px;
+    }
+
+    .result-section-title {
+      font-size: 14px;
+      color: var(--btn-wait);
+      margin: 0 0 8px;
+      letter-spacing: 0.08em;
+    }
+
+    .result-review-lines {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #dff5f0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .result-log-scroll {
+      max-height: 190px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-right: 4px;
+    }
+
+    .history-row {
+      display: grid;
+      grid-template-columns: 52px 70px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+      padding: 5px 7px;
+      border-bottom: 1px dashed #182c2a;
+      background: #070d12;
+    }
+
+    .history-row .h-turn { color: var(--text-muted); }
+    .history-row .h-actor-p { color: var(--btn-phys); }
+    .history-row .h-actor-e { color: #fb7185; }
+    .history-row .h-detail { color: var(--text-main); }
+    .history-row .h-num { color: var(--btn-wait); text-align: right; white-space: nowrap; }
+
+    /* コード対戦モーダル */
+    .p2p-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 7, 0.88);
+      z-index: 110;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .p2p-overlay.active { display: flex; }
+
+    .p2p-card {
+      border: 4px solid var(--border-white);
+      background: #060a0e;
+      padding: 24px 20px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 0 36px rgba(192, 132, 252, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .p2p-title {
+      font-size: 24px;
+      color: var(--btn-magic);
+      margin: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .p2p-btn-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .p2p-mode-btn {
+      font-family: inherit;
+      font-size: 16px;
+      padding: 14px 10px;
+      background: #091017;
+      border: 2px solid var(--btn-magic);
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .p2p-mode-btn:hover { background: rgba(192, 132, 252, 0.14); }
+
+    .room-id-box {
+      border: 2px dashed var(--btn-phys);
+      background: #071317;
+      padding: 14px;
+      text-align: center;
+      font-size: 28px;
+      letter-spacing: 0.25em;
+      color: var(--btn-phys);
+    }
+
+    .room-input {
+      font-family: inherit;
+      font-size: 22px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      text-align: center;
+      width: 100%;
+      padding: 10px;
+      background: #05080c;
+      color: var(--text-main);
+      border: 2px solid var(--border-white);
+    }
+
+    .p2p-status {
+      font-size: 13px;
+      color: var(--btn-wait);
+      line-height: 1.5;
+      min-height: 20px;
+    }
+
+    .p2p-status.error { color: #fda4af; }
+
+    @media (max-width: 720px) {
+      .arena-wrapper {
+        grid-template-columns: 28px 1fr 28px;
+        min-height: 250px;
+      }
+      .fighter-svg-box {
+        width: 84px;
+        height: 84px;
+      }
+      .magic-grid,
+      .guard-grid,
+      .enemy-stats-bar,
+      .p2p-btn-pair {
+        grid-template-columns: 1fr;
+      }
+      .result-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .history-row {
+        grid-template-columns: 44px 58px 1fr;
+      }
+      .history-row .h-num {
+        grid-column: 1 / -1;
+        text-align: left;
+      }
+      .action-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <!-- タイトル画面 -->
+    <section id="titleScreen" class="title-screen">
+      <div class="title-badge">ORIGINAL RETRO ARCADE DUEL</div>
+      <h1 class="title-logo">ARCANE DUEL 100</h1>
+      <p class="title-sub">
+        100人の戦闘者からランダムに2人を選出。<br />
+        適性属性の魔法カード10枚（使用時8枚入れ替え）と、<br />
+        魔力防御・装備防御を使いこなして勝利を掴め。
+      </p>
+      <button id="startMatchBtn" class="start-btn">対戦開始</button>
+      <button id="openP2pBtn" class="code-battle-btn">コードで対戦</button>
+
+      <div class="title-rules">
+        <div class="rule-chip">
+          <strong>先攻判定</strong>
+          AGIが高い方が先攻（同値はランダム）。
+        </div>
+        <div class="rule-chip">
+          <strong>魔法手札10枚</strong>
+          適性属性＋普通属性＋融合から選出。使うと8枚交代。
+        </div>
+        <div class="rule-chip">
+          <strong>TP回復</strong>
+          毎ターン終了時に最大TPの2%を回復。
+        </div>
+        <div class="rule-chip">
+          <strong>2種類の防御</strong>
+          MP消費の「魔力防御」か耐久消費の「装備防御」。
+        </div>
+      </div>
+    </section>
+
+    <!-- バトル画面 -->
+    <section id="battleScreen" class="battle-screen">
+      <div class="arena-wrapper">
+        <div class="grid-pillar left" aria-hidden="true"></div>
+
+        <div class="arena-center">
+          <div class="turn-banner">
+            <span id="turnCounter">TURN 1</span>
+            <span id="turnBadge" class="turn-badge">---</span>
+          </div>
+
+          <div class="fighters-stage">
+            <div id="playerSlot" class="fighter-slot">
+              <div class="fighter-label" id="playerTopLabel">YOU</div>
+              <div class="fighter-svg-box">
+                <svg viewBox="0 0 100 100" width="88" height="88" aria-label="プレイヤー">
+                  <polygon points="50,12 68,26 62,48 38,48 32,26" fill="#0e2a30" stroke="#22d3ee" stroke-width="3"/>
+                  <rect x="36" y="48" width="28" height="32" fill="#0c1f24" stroke="#22d3ee" stroke-width="3"/>
+                  <rect x="42" y="25" width="5" height="5" fill="#22d3ee"/>
+                  <rect x="53" y="25" width="5" height="5" fill="#22d3ee"/>
+                  <line x1="70" y1="30" x2="88" y2="12" stroke="#34d399" stroke-width="4"/>
+                  <line x1="74" y1="36" x2="64" y2="54" stroke="#22d3ee" stroke-width="3"/>
+                  <line x1="36" y1="54" x2="22" y2="68" stroke="#22d3ee" stroke-width="3"/>
+                </svg>
+              </div>
+              <div id="playerTags" class="status-tags"></div>
+            </div>
+
+            <div class="vs-mark">VS</div>
+
+            <div id="enemySlot" class="fighter-slot">
+              <div class="fighter-label" id="enemyTopLabel">OPPONENT</div>
+              <div class="fighter-svg-box enemy">
+                <svg viewBox="0 0 100 100" width="88" height="88" aria-label="対戦相手">
+                  <polygon points="50,10 74,30 66,52 34,52 26,30" fill="#2b121c" stroke="#f43f5e" stroke-width="3"/>
+                  <polygon points="34,52 66,52 72,82 28,82" fill="#1e0c14" stroke="#f43f5e" stroke-width="3"/>
+                  <rect x="41" y="29" width="6" height="4" fill="#fb7185"/>
+                  <rect x="53" y="29" width="6" height="4" fill="#fb7185"/>
+                  <line x1="26" y1="34" x2="12" y2="14" stroke="#c084fc" stroke-width="4"/>
+                  <circle cx="12" cy="14" r="5" fill="#c084fc"/>
+                </svg>
+              </div>
+              <div id="enemyTags" class="status-tags"></div>
+            </div>
+          </div>
+
+          <div class="enemy-stats-bar">
+            <div class="compact-stat-card">
+              <div class="stat-row-top">
+                <span class="char-id" id="pCardId">No.---</span>
+                <span class="char-apt" id="pCardApt">--・--</span>
+              </div>
+              <div class="bar-meta"><span>MP</span><span id="pMpText">0/0</span></div>
+              <div class="bar-track"><div id="pMpBar" class="bar-fill" style="background: var(--mp-color); width:100%;"></div></div>
+              <div class="bar-meta"><span>TP</span><span id="pTpText">0/0</span></div>
+              <div class="bar-track"><div id="pTpBar" class="bar-fill" style="background: var(--tp-color); width:100%;"></div></div>
+              <div class="bar-meta"><span id="pWeaponText">装備: 鉄の剣</span><span id="pDurText">耐久 10/10</span></div>
+            </div>
+
+            <div class="compact-stat-card">
+              <div class="stat-row-top">
+                <span class="char-id" id="eCardId">No.---</span>
+                <span class="char-apt" id="eCardApt">--・--</span>
+              </div>
+              <div class="bar-meta"><span>HP</span><span id="eHpText">0/0</span></div>
+              <div class="bar-track"><div id="eHpBar" class="bar-fill" style="background: var(--hp-enemy); width:100%;"></div></div>
+              <div class="bar-meta"><span>MP / TP</span><span id="eResText">0 / 0</span></div>
+              <div class="bar-meta"><span id="eWeaponText">装備: 鉄の剣</span><span id="eDurText">耐久 10/10</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-pillar right" aria-hidden="true"></div>
+      </div>
+
+      <div id="dialogBox" class="dialog-box">
+        <div id="logArea" class="log-area" style="display:flex; flex-direction:column; gap:4px; min-height:110px;"></div>
+        <div id="submenuArea" class="submenu-area" style="display:none;"></div>
+      </div>
+
+      <div class="hud-bar" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:8px 4px;">
+        <span id="hudPlayerName" class="char-id">YOU No.---</span>
+        <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:160px;">
+          <span>HP</span>
+          <div class="bar-track" style="flex:1; height:14px;"><div id="hudHpBar" class="bar-fill" style="background: var(--hp-player); width:100%;"></div></div>
+          <span id="hudHpText">0/0</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; min-width:140px;">
+          <span>TP</span>
+          <div class="bar-track" style="flex:1; height:14px;"><div id="hudTpBar" class="bar-fill" style="background: var(--tp-color); width:100%;"></div></div>
+          <span id="hudTpText">0/0</span>
+        </div>
+      </div>
+
+      <div class="action-row" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px;">
+        <button id="btnPhys" class="result-action-btn" style="border-color:var(--btn-phys); color:var(--btn-phys); padding:12px; font-size:18px;">物理</button>
+        <button id="btnMagic" class="result-action-btn" style="border-color:var(--btn-magic); color:var(--btn-magic); padding:12px; font-size:18px;">魔法</button>
+        <button id="btnGuard" class="result-action-btn" style="border-color:var(--btn-guard); color:var(--btn-guard); padding:12px; font-size:18px;">防御</button>
+        <button id="btnWait" class="result-action-btn" style="border-color:var(--btn-wait); color:var(--btn-wait); padding:12px; font-size:18px;">待機</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 勝敗結果モーダル（リザルト画面） -->
+  <div id="resultOverlay" class="result-overlay">
+    <div class="result-card">
+      <div class="result-header">
+        <div>
+          <h2 id="resultTitle" class="result-title">VICTORY</h2>
+          <div id="resultDesc" class="result-sub-meta"></div>
+        </div>
+        <div class="result-top-actions">
+          <button id="rematchBtn" class="result-action-btn primary">再戦する</button>
+          <button id="returnHomeBtn" class="result-action-btn">ホームに戻る</button>
+        </div>
+      </div>
+
+      <div class="result-stats-grid">
+        <div class="result-stat-box">
+          <div class="result-stat-label">総被弾HP</div>
+          <div id="resTakenHP" class="result-stat-val dmg">0</div>
+        </div>
+        <div class="result-stat-box">
+          <div class="result-stat-label">総攻撃HP</div>
+          <div id="resDealtHP" class="result-stat-val atk">0</div>
+        </div>
+        <div class="result-stat-box">
+          <div class="result-stat-label">総消費MP</div>
+          <div id="resSpentMP" class="result-stat-val mp">0</div>
+        </div>
+        <div class="result-stat-box">
+          <div class="result-stat-label">総消費TP</div>
+          <div id="resSpentTP" class="result-stat-val tp">0</div>
+        </div>
+      </div>
+
+      <div class="result-section-box">
+        <h3 class="result-section-title">■ 試合の総評</h3>
+        <div id="resultReview" class="result-review-lines"></div>
+      </div>
+
+      <div class="result-section-box">
+        <h3 class="result-section-title">■ 行動ログ見返し</h3>
+        <div id="resultLogScroll" class="result-log-scroll"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- コードで対戦（P2P）モーダル -->
+  <div id="p2pOverlay" class="p2p-overlay">
+    <div class="p2p-card">
+      <h2 class="p2p-title">
+        <span>コードで対戦</span>
+        <button id="closeP2pBtn" class="back-btn">とじる</button>
+      </h2>
+
+      <div id="p2pChoiceView">
+        <p class="magic-desc" style="font-size:13px; margin:0 0 12px;">
+          同じHTMLファイルを持つ別端末同士で、6桁のルームIDを使ってリアルタイム対戦ができます。
+        </p>
+        <div class="p2p-btn-pair">
+          <button id="btnCreateRoom" class="p2p-mode-btn">ルームを作成</button>
+          <button id="btnJoinRoomView" class="p2p-mode-btn" style="border-color:var(--btn-phys);">ルームに参加</button>
+        </div>
+      </div>
+
+      <div id="p2pHostView" style="display:none;">
+        <div class="magic-desc" style="font-size:13px; margin-bottom:8px;">相手の端末にこの6桁のルームIDを伝えてください：</div>
+        <div id="hostRoomIdDisplay" class="room-id-box">------</div>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button id="copyRoomIdBtn" class="result-action-btn primary" style="flex:1;">IDをコピー</button>
+          <button id="p2pBackBtn1" class="result-action-btn">もどる</button>
+        </div>
+      </div>
+
+      <div id="p2pJoinView" style="display:none;">
+        <div class="magic-desc" style="font-size:13px; margin-bottom:8px;">ホストが表示している6桁のルームIDを入力：</div>
+        <input id="joinRoomInput" class="room-input" maxlength="6" placeholder="ABC123" />
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button id="confirmJoinBtn" class="result-action-btn primary" style="flex:1;">参加する</button>
+          <button id="p2pBackBtn2" class="result-action-btn">もどる</button>
+        </div>
+      </div>
+
+      <div id="p2pStatus" class="p2p-status"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 全100人キャラクターデータ（全員HP:2000・新VIT反映済み）
+    //    形式: [No, HP, MP, STR, VIT, DEX, AGI, INT, MND, LUK, 適性1, 適性2]
+    // =========================================================================
+    const RAW_CHARACTERS = [
+      ["001",2000,407,75,98,63,62,42,44,36,"結界","風"],
+      ["002",2000,1532,46,41,57,51,82,81,68,"火","結界"],
+      ["003",2000,1058,68,50,89,98,53,70,35,"闇","時間"],
+      ["004",2000,984,64,66,84,70,63,62,59,"土","神聖"],
+      ["005",2000,770,75,91,63,49,67,83,54,"風","結界"],
+      ["006",2000,774,95,91,83,82,46,58,42,"風","水"],
+      ["007",2000,1396,47,64,62,72,78,77,47,"重力","神聖"],
+      ["008",2000,879,66,48,96,88,67,74,78,"風","闇"],
+      ["009",2000,950,65,76,72,68,80,82,70,"雷","血"],
+      ["010",2000,734,76,88,65,45,62,88,34,"氷","幻惑"],
+      ["011",2000,511,81,96,70,67,63,69,71,"重力","光"],
+      ["012",2000,1242,52,61,72,62,83,88,67,"時間","幻惑"],
+      ["013",2000,870,62,49,91,95,47,69,38,"土","光"],
+      ["014",2000,863,85,84,73,79,62,72,59,"契約","重力"],
+      ["015",2000,757,67,92,61,58,53,97,47,"血","土"],
+      ["016",2000,572,80,86,55,85,58,68,46,"死霊","闇"],
+      ["017",2000,1208,72,60,64,71,95,81,68,"氷","光"],
+      ["018",2000,665,72,74,91,80,64,55,66,"火","土"],
+      ["019",2000,1014,67,62,67,78,62,62,66,"風","結界"],
+      ["020",2000,631,71,100,70,52,55,88,63,"契約","時間"],
+      ["021",2000,825,92,95,78,77,41,62,49,"空間","神聖"],
+      ["022",2000,1629,59,42,62,52,77,75,31,"幻惑","結界"],
+      ["023",2000,725,55,45,97,81,52,47,37,"血","風"],
+      ["024",2000,943,68,83,75,66,77,64,71,"幻惑","付与"],
+      ["025",2000,984,75,100,46,38,53,93,52,"時間","契約"],
+      ["026",2000,792,98,74,76,75,55,43,33,"空間","血"],
+      ["027",2000,1354,51,42,72,59,79,78,41,"木","重力"],
+      ["028",2000,577,69,68,92,83,46,65,69,"火","風"],
+      ["029",2000,870,73,74,75,66,72,61,45,"空間","火"],
+      ["030",2000,771,79,100,49,48,72,97,72,"付与","光"],
+      ["031",2000,501,81,71,73,78,52,41,50,"水","契約"],
+      ["032",2000,1588,61,70,82,61,80,66,62,"風","闇"],
+      ["033",2000,569,76,68,82,92,48,75,71,"雷","幻惑"],
+      ["034",2000,740,79,65,73,81,78,78,68,"血","木"],
+      ["035",2000,821,57,97,52,39,71,89,59,"血","風"],
+      ["036",2000,584,94,87,58,57,52,46,62,"木","光"],
+      ["037",2000,1170,73,46,66,54,80,79,64,"影","死霊"],
+      ["038",2000,1067,64,70,96,83,75,73,43,"木","土"],
+      ["039",2000,1266,64,66,69,79,66,82,56,"氷","木"],
+      ["040",2000,1000,58,93,42,55,63,88,32,"火","血"],
+      ["041",2000,416,95,84,60,78,49,57,75,"時間","結界"],
+      ["042",2000,1214,47,65,83,67,79,82,32,"神聖","幻惑"],
+      ["043",2000,651,68,50,76,89,56,73,37,"神聖","氷"],
+      ["044",2000,805,71,84,77,73,79,83,44,"雷","闇"],
+      ["045",2000,922,50,93,63,64,60,93,72,"雷","木"],
+      ["046",2000,753,97,73,67,82,36,67,60,"雷","氷"],
+      ["047",2000,1458,54,66,80,72,82,72,31,"氷","空間"],
+      ["048",2000,785,57,74,83,91,65,61,60,"結界","血"],
+      ["049",2000,818,68,62,78,68,61,63,73,"時間","神聖"],
+      ["050",2000,946,69,93,52,63,68,86,46,"水","時間"],
+      ["051",2000,616,92,90,78,85,58,63,72,"氷","神聖"],
+      ["052",2000,1171,75,60,84,55,94,75,72,"土","影"],
+      ["053",2000,816,76,84,85,92,67,54,70,"光","氷"],
+      ["054",2000,1088,81,84,65,79,78,69,60,"結界","火"],
+      ["055",2000,793,56,100,65,53,69,90,59,"重力","契約"],
+      ["056",2000,459,91,90,80,83,65,65,40,"風","影"],
+      ["057",2000,1779,65,59,65,47,82,86,49,"雷","氷"],
+      ["058",2000,525,56,49,90,99,72,69,39,"重力","時間"],
+      ["059",2000,1289,66,85,82,72,75,72,50,"光","火"],
+      ["060",2000,935,57,93,65,65,72,96,59,"水","結界"],
+      ["061",2000,819,78,85,59,80,49,61,63,"結界","血"],
+      ["062",2000,1727,71,63,83,61,88,91,65,"重力","闇"],
+      ["063",2000,960,63,69,82,88,69,69,68,"付与","雷"],
+      ["064",2000,1150,62,82,69,67,68,70,55,"結界","風"],
+      ["065",2000,654,57,100,62,39,72,86,34,"時間","契約"],
+      ["066",2000,627,89,85,56,61,61,53,54,"幻惑","火"],
+      ["067",2000,1489,60,41,85,56,84,89,54,"時間","結界"],
+      ["068",2000,725,70,53,83,93,60,45,59,"血","空間"],
+      ["069",2000,1178,64,78,77,60,72,78,71,"火","風"],
+      ["070",2000,638,77,100,45,36,58,92,50,"氷","重力"],
+      ["071",2000,522,87,80,79,85,61,53,46,"風","付与"],
+      ["072",2000,1652,46,65,66,52,95,67,71,"水","火"],
+      ["073",2000,704,55,62,79,87,49,60,77,"土","幻惑"],
+      ["074",2000,1176,82,67,69,81,65,79,73,"土","闇"],
+      ["075",2000,610,68,90,69,44,68,92,55,"氷","風"],
+      ["076",2000,703,95,82,58,77,59,49,73,"契約","土"],
+      ["077",2000,1142,56,58,68,66,86,67,62,"血","火"],
+      ["078",2000,1001,58,58,86,94,67,49,62,"闇","死霊"],
+      ["079",2000,1251,84,75,74,73,83,78,52,"血","雷"],
+      ["080",2000,785,78,100,47,59,64,98,69,"空間","血"],
+      ["081",2000,603,85,74,70,61,46,65,46,"血","木"],
+      ["082",2000,1382,62,41,71,75,81,67,45,"時間","付与"],
+      ["083",2000,746,77,61,95,95,59,70,36,"風","影"],
+      ["084",2000,1114,82,66,69,81,78,71,65,"結界","死霊"],
+      ["085",2000,935,73,100,51,57,64,88,49,"木","雷"],
+      ["086",2000,719,81,80,58,78,52,70,74,"闇","氷"],
+      ["087",2000,1595,53,60,73,69,91,84,48,"土","氷"],
+      ["088",2000,732,66,49,84,80,67,62,43,"木","水"],
+      ["089",2000,1266,69,80,64,80,84,75,41,"火","幻惑"],
+      ["090",2000,980,65,100,50,40,80,81,46,"付与","土"],
+      ["091",2000,555,90,71,73,75,56,41,39,"光","幻惑"],
+      ["092",2000,1187,52,41,72,69,88,84,68,"契約","雷"],
+      ["093",2000,889,69,75,89,89,72,63,62,"影","幻惑"],
+      ["094",2000,761,79,86,63,84,66,80,48,"木","風"],
+      ["095",2000,745,55,90,45,35,63,94,74,"契約","付与"],
+      ["096",2000,366,82,80,77,64,57,67,59,"風","雷"],
+      ["097",2000,1740,63,59,80,74,81,78,37,"結界","雷"],
+      ["098",2000,652,63,73,79,82,46,50,54,"契約","幻惑"],
+      ["099",2000,1149,63,74,82,69,82,72,52,"死霊","結界"],
+      ["100",2000,948,52,93,68,48,73,90,68,"木","火"]
+    ];
+
+    // =========================================================================
+    // 2. 魔法データベース（全22属性）
+    // =========================================================================
+    const SPELL_DB = {
+      "普通": [
+        ["魔力弾","20ダメージ",10,0,{dmg:20}],
+        ["魔法縄","10ダメージ＋拘束2T",20,5,{dmg:10,cc:["拘束",2,100]}],
+        ["魔法矢","30ダメージ",15,0,{dmg:30}],
+        ["魔法槍","55ダメージ",30,5,{dmg:55}],
+        ["魔感撃","25ダメージ＋魔法妨害1T",25,10,{dmg:25,cc:["沈黙",1,100]}],
+        ["魔力衝撃","50ダメージ",35,5,{dmg:50}],
+        ["音速の衝撃波","65ダメージ",45,10,{dmg:65}],
+        ["妨害波","魔法発動を1T妨害",35,15,{cc:["沈黙",1,100]}],
+        ["身体強化","攻防20%上昇(5T)",40,10,{buff:["atkDef",20,5]}],
+        ["腕力上昇","攻撃力30%上昇(5T)",25,0,{buff:["atk",30,5]}],
+        ["耐久上昇","被ダメージ20%軽減(5T)",30,0,{dmgReduce:[20,5]}],
+        ["敏捷上昇","速度30%上昇(5T)",30,0,{buff:["agi",30,5]}],
+        ["念動力","40ダメージ",35,10,{dmg:40}],
+        ["固定化","移動拘束2T",40,15,{cc:["拘束",2,100]}],
+        ["断界","120ダメージ",100,40,{dmg:120}],
+        ["虚空","150ダメージ",120,50,{dmg:150}],
+        ["虚無","180ダメージ",150,60,{dmg:180}],
+        ["崩壊","250ダメージ",200,80,{dmg:250}],
+        ["無敵化","被ダメージ完全無効(1T)",150,80,{dmgReduce:[100,1]}]
+      ],
+      "火": [
+        ["火生成","5ダメージ",5,0,{dmg:5}],
+        ["火操作","30ダメージ",15,0,{dmg:30}],
+        ["火球","35ダメージ＋炎上20%(5×3T)",20,0,{dmg:35,dot:["炎上",5,3,20]}],
+        ["炎弾","45ダメージ＋炎上30%(5×3T)",25,5,{dmg:45,dot:["炎上",5,3,30]}],
+        ["火の矢","40ダメージ＋炎上40%(5×5T)",25,5,{dmg:40,dot:["炎上",5,5,40]}],
+        ["炎の投槍","65ダメージ＋炎上40%(10×3T)",40,10,{dmg:65,dot:["炎上",10,3,40]}],
+        ["火の雨","25×3回＋炎上20%",65,20,{dmg:25,hits:3,dot:["炎上",5,3,20]}],
+        ["炎縛","20＋拘束2T＋炎上(5×3T)",45,15,{dmg:20,cc:["拘束",2,100],dot:["炎上",5,3,100]}],
+        ["円烈火","70ダメージ",55,15,{dmg:70}],
+        ["炎柱","90＋炎上30%(10×3T)",65,20,{dmg:90,dot:["炎上",10,3,30]}],
+        ["紅輝焔玉","100＋炎上(10×4T)",80,30,{dmg:100,dot:["炎上",10,4,100]}],
+        ["紅蓮散華","120＋炎上(10×3T)",100,40,{dmg:120,dot:["炎上",10,3,100]}],
+        ["炎剣","炎剣生成(攻70/耐久10)",100,50,{weapon:["炎剣",70,10]}],
+        ["炎の舌","55＋炎上(10×3T)",45,10,{dmg:55,dot:["炎上",10,3,100]}],
+        ["不知火","75＋炎上(10×4T)",65,25,{dmg:75,dot:["炎上",10,4,100]}],
+        ["爆裂","120ダメージ",100,35,{dmg:120}],
+        ["噴火","150＋炎上(15×4T)",130,50,{dmg:150,dot:["炎上",15,4,100]}],
+        ["真火／深火","180＋炎上(20×5T)",160,60,{dmg:180,dot:["炎上",20,5,100]}],
+        ["炎帝","200＋炎上(20×5T)",180,70,{dmg:200,dot:["炎上",20,5,100]}],
+        ["業火","250＋炎上(25×5T)",220,90,{dmg:250,dot:["炎上",25,5,100]}],
+        ["劫火","300＋炎上(30×5T)",260,100,{dmg:300,dot:["炎上",30,5,100]}],
+        ["超新星","400ダメージ",350,150,{dmg:400}]
+      ],
+      "水": [
+        ["水生成","5ダメージ",5,0,{dmg:5}],
+        ["液体操作","20ダメージ",20,5,{dmg:20}],
+        ["水球","30ダメージ",15,0,{dmg:30}],
+        ["水弾","40ダメージ",20,0,{dmg:40}],
+        ["水の矢","45ダメージ",25,5,{dmg:45}],
+        ["水の投槍","65ダメージ",40,10,{dmg:65}],
+        ["水の束縛","10＋拘束3T",35,10,{dmg:10,cc:["拘束",3,100]}],
+        ["水の壁","耐久100の障壁",40,10,{shield:100}],
+        ["水の盾","耐久60の障壁",25,0,{shield:60}],
+        ["水の守護","被ダメージ30%軽減(5T)",50,15,{dmgReduce:[30,5]}],
+        ["散水","15×3回ダメージ",30,5,{dmg:15,hits:3}],
+        ["水刃","60ダメージ",35,10,{dmg:60}],
+        ["水牢","15＋拘束3T",65,20,{dmg:15,cc:["拘束",3,100],dot:["水牢",5,3,100]}],
+        ["水剣","水剣生成(攻65/耐久12)",85,35,{weapon:["水剣",65,12]}],
+        ["渦潮","80＋拘束1T",80,30,{dmg:80,cc:["拘束",1,100]}],
+        ["大瀑布","120ダメージ",110,40,{dmg:120}],
+        ["大津波","180ダメージ",180,70,{dmg:180}],
+        ["水流噴射","90ダメージ",65,20,{dmg:90}],
+        ["熱湯","45＋火傷(5×3T)",30,5,{dmg:45,dot:["火傷",5,3,100]}],
+        ["灼水","100＋火傷(10×4T)",90,35,{dmg:100,dot:["火傷",10,4,100]}],
+        ["水帝","200ダメージ",200,80,{dmg:200}],
+        ["氷結晶","45＋凍結20%(2T)",45,10,{dmg:45,cc:["凍結",2,20]}],
+        ["雨穿","110ダメージ",85,30,{dmg:110}],
+        ["天涙","HP80回復",130,50,{heal:80}]
+      ],
+      "風": [
+        ["風生成","5ダメージ",5,0,{dmg:5}],
+        ["大気操作","30ダメージ",35,10,{dmg:30}],
+        ["空気弾","25ダメージ",10,0,{dmg:25}],
+        ["風球","30ダメージ",15,0,{dmg:30}],
+        ["風弾","40ダメージ",20,0,{dmg:40}],
+        ["風矢","45ダメージ",25,5,{dmg:45}],
+        ["風槍","65ダメージ",35,10,{dmg:65}],
+        ["風刃","55ダメージ",30,5,{dmg:55}],
+        ["風剣","風剣生成(攻65/耐久10)",80,35,{weapon:["風剣",65,10]}],
+        ["風衝","50ダメージ",25,5,{dmg:50}],
+        ["風縛","10＋拘束2T",35,10,{dmg:10,cc:["拘束",2,100]}],
+        ["風の盾","耐久70の障壁",30,0,{shield:70}],
+        ["風の守護","被ダメージ25%軽減(5T)",45,10,{dmgReduce:[25,5]}],
+        ["癒しの風","HP50回復",45,10,{heal:50}],
+        ["一陣の風","70ダメージ",45,10,{dmg:70}],
+        ["疾風翔破","100ダメージ",80,30,{dmg:100}],
+        ["旋風","65ダメージ",45,10,{dmg:65}],
+        ["ヴォルテックス","100＋拘束1T",80,30,{dmg:100,cc:["拘束",1,100]}],
+        ["竜巻","130ダメージ",110,40,{dmg:130}],
+        ["螺旋旋風","150ダメージ",130,50,{dmg:150}],
+        ["大嵐","180ダメージ",160,60,{dmg:180}],
+        ["風帝","220ダメージ",220,90,{dmg:220}],
+        ["神風","300ダメージ",280,120,{dmg:300}]
+      ],
+      "土": [
+        ["大地操作","30ダメージ",35,10,{dmg:30}],
+        ["土球","30ダメージ",15,0,{dmg:30}],
+        ["土弾","40ダメージ",20,0,{dmg:40}],
+        ["土の矢","45ダメージ",25,5,{dmg:45}],
+        ["大地の投槍","65ダメージ",40,10,{dmg:65}],
+        ["大地の槍","75ダメージ",45,15,{dmg:75}],
+        ["落とし穴","10＋拘束2T",30,10,{dmg:10,cc:["拘束",2,100]}],
+        ["大地の束縛","15＋拘束3T",45,15,{dmg:15,cc:["拘束",3,100]}],
+        ["土壁","耐久120の壁",40,10,{shield:120}],
+        ["粘土人形","召喚(攻20/耐久100)",50,15,{summon:["粘土人形",100,20,10]}],
+        ["粘土巨人","召喚(攻50/耐久300)",120,50,{summon:["粘土巨人",300,50,10]}],
+        ["砂人形","召喚(攻25/耐久80)",55,20,{summon:["砂人形",80,25,10]}],
+        ["石壁","耐久200の壁",65,20,{shield:200}],
+        ["石巨人","召喚(攻80/耐久450)",180,75,{summon:["石巨人",450,80,10]}],
+        ["粗製・鉄壁","耐久350の壁",90,35,{shield:350}],
+        ["粗製・鉄槍","110ダメージ",65,25,{dmg:110}],
+        ["鉄鎖","20＋拘束3T",55,20,{dmg:20,cc:["拘束",3,100]}],
+        ["大地の腕","90＋拘束1T",75,30,{dmg:90,cc:["拘束",1,100]}],
+        ["石筍","85ダメージ",55,20,{dmg:85}],
+        ["石礫","50ダメージ",25,5,{dmg:50}],
+        ["大地震","180ダメージ",200,90,{dmg:180}]
+      ],
+      "光": [
+        ["光球","25ダメージ",15,0,{dmg:25}],
+        ["光弾","35ダメージ",20,0,{dmg:35}],
+        ["光の矢","45ダメージ",25,5,{dmg:45}],
+        ["光の投槍","70ダメージ",45,15,{dmg:70}],
+        ["光縛","10＋拘束2T",35,10,{dmg:10,cc:["拘束",2,100]}],
+        ["光の盾","耐久100の障壁",45,15,{shield:100}],
+        ["光の守護","被ダメージ30%軽減(5T)",55,20,{dmgReduce:[30,5]}],
+        ["閃光","20＋命中低下2T",30,5,{dmg:20,cc:["盲目",2,100]}],
+        ["光線","80ダメージ",55,15,{dmg:80}],
+        ["収束光線","150ダメージ",120,50,{dmg:150}],
+        ["光子の軽兵士","召喚(攻45/耐久150)",100,40,{summon:["光子の軽兵士",150,45,10]}],
+        ["千光","20×10回ダメージ",160,60,{dmg:20,hits:10}],
+        ["光天","180ダメージ",170,65,{dmg:180}],
+        ["光帝","250ダメージ",230,90,{dmg:250}],
+        ["一輝星","200ダメージ",190,75,{dmg:200}],
+        ["天廻","HP100回復",180,70,{heal:100}],
+        ["星降る夜に","50×5回ダメージ",200,80,{dmg:50,hits:5}]
+      ],
+      "闇": [
+        ["闇球","25ダメージ",15,0,{dmg:25}],
+        ["闇弾","35ダメージ",20,0,{dmg:35}],
+        ["闇の矢","45ダメージ",25,5,{dmg:45}],
+        ["闇の投槍","70ダメージ",45,15,{dmg:70}],
+        ["闇呪縛","15＋拘束3T",45,15,{dmg:15,cc:["拘束",3,100]}],
+        ["腐食","15×5Tダメージ",50,15,{dot:["腐食",15,5,100]}],
+        ["溶解","30×3Tダメージ",65,20,{dot:["溶解",30,3,100]}],
+        ["毒","10×5Tダメージ",35,10,{dot:["毒",10,5,100]}],
+        ["猛毒","25×5Tダメージ",80,30,{dot:["猛毒",25,5,100]}],
+        ["恐怖","攻撃力30%低下(3T)",40,15,{debuff:["atk",30,3]}],
+        ["悪夢","行動不能1T＋毎T10",70,25,{cc:["麻痺",1,100],dot:["悪夢",10,3,100]}],
+        ["呪い","全能力20%低下(5T)",65,25,{debuff:["all",20,5]}],
+        ["麻痺","行動不能2T",55,20,{cc:["麻痺",2,100]}],
+        ["沈黙","魔法使用不能3T",50,20,{cc:["沈黙",3,100]}],
+        ["盲目","命中低下3T",45,15,{cc:["盲目",3,100]}],
+        ["石化","行動不能2T",100,40,{cc:["凍結",2,100]}],
+        ["生命力吸奪","80ダメ＋HP40回復",90,35,{dmg:80,heal:40}],
+        ["暗黒物質","250ダメージ",250,100,{dmg:250}]
+      ],
+      "氷": [
+        ["氷","10ダメージ",5,0,{dmg:10}],
+        ["氷球","30ダメージ",15,0,{dmg:30}],
+        ["冷却","攻撃力10%低下(3T)",20,0,{debuff:["atk",10,3]}],
+        ["凍結","10＋凍結1T",45,15,{dmg:10,cc:["凍結",1,100]}],
+        ["氷の弾丸","40ダメージ",20,0,{dmg:40}],
+        ["氷の矢","45ダメージ",25,5,{dmg:45}],
+        ["氷の投槍","70ダメージ",40,10,{dmg:70}],
+        ["氷の盾","耐久100の障壁",40,10,{shield:100}],
+        ["氷の壁","耐久180の障壁",65,20,{shield:180}],
+        ["氷縛","15＋拘束3T",50,15,{dmg:15,cc:["拘束",3,100]}],
+        ["氷剣","氷剣生成(攻75/耐久12)",100,45,{weapon:["氷剣",75,12]}],
+        ["氷柱","90ダメージ",65,25,{dmg:90}],
+        ["吹雪","25×4Tダメージ",120,45,{dmg:25,dot:["吹雪",25,3,100]}],
+        ["霜の巨人","召喚(攻75/耐久350)",180,70,{summon:["霜の巨人",350,75,10]}],
+        ["細氷","15×8回ダメージ",150,55,{dmg:15,hits:8}],
+        ["雪崩","180ダメージ",180,70,{dmg:180}],
+        ["絶氷剣","絶氷剣(攻150/耐久20)",180,80,{weapon:["絶氷剣",150,20]}],
+        ["絶対零度","200＋凍結2T",230,100,{dmg:200,cc:["凍結",2,100]}]
+      ],
+      "雷": [
+        ["雷鳴","20ダメージ",10,0,{dmg:20}],
+        ["雷撃","45ダメージ",25,5,{dmg:45}],
+        ["雷光","55ダメージ",30,10,{dmg:55}],
+        ["雷球","35ダメージ",20,0,{dmg:35}],
+        ["雷弾","45ダメージ",25,5,{dmg:45}],
+        ["雷の矢","50ダメージ",30,5,{dmg:50}],
+        ["雷の投槍","80ダメージ",50,15,{dmg:80}],
+        ["雷雨","25×4回ダメージ",100,35,{dmg:25,hits:4}],
+        ["紫電","75ダメージ",50,15,{dmg:75}],
+        ["紫電一閃","130ダメージ",100,40,{dmg:130}],
+        ["極光","100ダメージ",100,35,{dmg:100}],
+        ["蒼雷","120＋麻痺20%(1T)",100,40,{dmg:120,cc:["麻痺",1,20]}],
+        ["雷鳴散華","30×5回ダメージ",130,50,{dmg:30,hits:5}],
+        ["雷霆","160ダメージ",150,60,{dmg:160}],
+        ["霹靂","180ダメージ",160,65,{dmg:180}],
+        ["雷轟","200ダメージ",180,70,{dmg:200}],
+        ["天雷","220ダメージ",200,80,{dmg:220}],
+        ["雷帝","250ダメージ",230,90,{dmg:250}],
+        ["雷竜","召喚(攻100/耐久300)",200,85,{summon:["雷竜",300,100,5]}],
+        ["雷神","300ダメージ",280,120,{dmg:300}],
+        ["天罰","350ダメージ",300,130,{dmg:350}],
+        ["荷電粒子","400ダメージ",350,150,{dmg:400}]
+      ],
+      "木": [
+        ["樹木の拘束","15＋拘束4T",45,15,{dmg:15,cc:["拘束",4,100]}],
+        ["樹海誕","耐久200の樹壁",120,50,{shield:200}],
+        ["樹根針","30×3回ダメージ",45,15,{dmg:30,hits:3}],
+        ["吸根","20×3T＋毎T15回復",70,25,{dot:["吸根",20,3,100],heal:45}],
+        ["寄生傀儡","行動不能1T",120,60,{cc:["麻痺",1,100]}],
+        ["木造矢","35ダメージ",15,0,{dmg:35}]
+      ],
+      "影": [
+        ["影","10ダメージ",10,0,{dmg:10}],
+        ["影踏み","移動拘束2T",35,10,{cc:["拘束",2,100]}],
+        ["影操作","速度20%低下(3T)",50,20,{debuff:["agi",20,3]}],
+        ["影縛り","10＋拘束4T",55,20,{dmg:10,cc:["拘束",4,100]}],
+        ["影男","召喚(攻50/耐久200)",100,40,{summon:["影男",200,50,10]}]
+      ],
+      "血": [
+        ["血液操作","40＋速度20%低下",65,25,{dmg:40,debuff:["agi",20,3]}],
+        ["血剣","血剣生成(攻90/耐久15)",110,45,{weapon:["血剣",90,15]}],
+        ["血界","耐久250の結界",100,40,{shield:250}],
+        ["吸血","70ダメ＋HP50回復",80,30,{dmg:70,heal:50}]
+      ],
+      "神聖": [
+        ["治癒","HP40回復",20,0,{heal:40}],
+        ["上位治癒","HP100回復",45,10,{heal:100}],
+        ["最上位治癒","HP200回復",90,30,{heal:200}],
+        ["完全治癒","HP全回復",180,80,{heal:9999}],
+        ["活性","HP80回復相当",55,20,{heal:80}],
+        ["聖域","被ダメージ30%軽減(5T)",130,50,{dmgReduce:[30,5]}],
+        ["悪霊退散","150ダメージ",90,35,{dmg:150}],
+        ["聖なる矢","65ダメージ",35,10,{dmg:65}],
+        ["神の聖十字","150ダメージ",130,50,{dmg:150}],
+        ["聖撃","220ダメージ",200,80,{dmg:220}],
+        ["祝福","全能力20%上昇(5T)",120,50,{buff:["atkDef",20,5]}]
+      ],
+      "空間": [
+        ["空間壁","耐久300の壁",100,40,{shield:300}],
+        ["空間転移","回避態勢(被ダメ50%減)",80,30,{dmgReduce:[50,2]}],
+        ["部分転移","120ダメージ",150,80,{dmg:120}],
+        ["深淵","180＋拘束1T",200,90,{dmg:180,cc:["拘束",1,100]}],
+        ["界滅","350ダメージ",300,130,{dmg:350}]
+      ],
+      "時間": [
+        ["加速","速度50%上昇(3T)",45,15,{buff:["agi",50,3]}],
+        ["減速","速度50%低下(3T)",45,15,{debuff:["agi",50,3]}],
+        ["一時停止","行動停止1T",100,40,{cc:["麻痺",1,100]}],
+        ["停止","行動停止2T",180,80,{cc:["麻痺",2,100]}],
+        ["急速劣化","50ダメージ",100,40,{dmg:50}],
+        ["巻き戻し","HP250回復",150,70,{heal:250}]
+      ],
+      "重力": [
+        ["重圧","40＋速度30%低下",40,10,{dmg:40,debuff:["agi",30,3]}],
+        ["引力／斥力","50ダメージ",55,20,{dmg:50}],
+        ["重力操作","100＋速度50%低下",100,40,{dmg:100,debuff:["agi",50,3]}],
+        ["重力波","120ダメージ",120,50,{dmg:120}],
+        ["重力崩壊","250ダメージ",220,90,{dmg:250}],
+        ["万有引力","180ダメージ",180,70,{dmg:180}],
+        ["黒の特異点","400ダメージ",350,150,{dmg:400}]
+      ],
+      "付与": [
+        ["生命力増強","HP120回復",50,15,{heal:120}],
+        ["攻撃力上昇","攻撃力30%上昇(5T)",40,10,{buff:["atk",30,5]}],
+        ["防御力上昇","防御力30%上昇(5T)",40,10,{dmgReduce:[30,5]}],
+        ["敏捷力上昇","速度30%上昇(5T)",40,10,{buff:["agi",30,5]}],
+        ["魔法力上昇","攻撃力30%上昇(5T)",50,20,{buff:["atk",30,5]}],
+        ["切れ味増加","攻撃力30%上昇(5T)",35,10,{buff:["atk",30,5]}]
+      ],
+      "死霊": [
+        ["骸骨兵創造","召喚(攻30/耐久100)",60,20,{summon:["骸骨兵",100,30,10]}],
+        ["不死者創造","召喚(攻50/耐久200)",110,45,{summon:["不死者",200,50,10]}],
+        ["屍体創造","召喚(攻40/耐久150)",80,30,{summon:["屍体",150,40,10]}],
+        ["悪霊創造","召喚(攻70/耐久120)",130,55,{summon:["悪霊",120,70,10]}]
+      ],
+      "結界": [
+        ["障壁","耐久80の障壁",25,0,{shield:80}],
+        ["対攻撃結界","被ダメ40%軽減(5T)",55,20,{dmgReduce:[40,5]}],
+        ["防御結界","被ダメ30%軽減(5T)",60,20,{dmgReduce:[30,5]}],
+        ["対魔法結界","被ダメ35%軽減(5T)",65,25,{dmgReduce:[35,5]}],
+        ["反転結界","受けたダメ30%反射(3T)",100,45,{reflect:[30,3]}],
+        ["積層結界","耐久300の障壁",120,50,{shield:300}],
+        ["結界珠","耐久200の障壁",80,30,{shield:200}],
+        ["断絶","耐久250の障壁",130,60,{shield:250}],
+        ["無垢の守護者","耐久500の障壁",250,120,{shield:500}]
+      ],
+      "幻惑": [
+        ["幻覚／幻影","被ダメ30%軽減(3T)",45,15,{dmgReduce:[30,3]}],
+        ["幻痛","40＋命中低下3T",60,20,{dmg:40,cc:["盲目",3,100]}],
+        ["死神の死線","100ダメージ",120,50,{dmg:100}],
+        ["死神の大鎌","180ダメージ",180,80,{dmg:180}]
+      ],
+      "契約": [
+        ["血の盟約","攻撃20%上昇(5T)",70,30,{buff:["atk",20,5]}],
+        ["鉄の掟","被ダメ25%軽減(5T)",60,25,{dmgReduce:[25,5]}],
+        ["強制服従契約","拘束2T",180,90,{cc:["拘束",2,100]}],
+        ["禁呪","220ダメージ",250,120,{dmg:220}]
+      ],
+      "融合": [
+        ["聖氷","100＋凍結2T",100,40,{dmg:100,cc:["凍結",2,100]}],
+        ["天穿","180ダメージ",170,70,{dmg:180}],
+        ["透過の羽衣","被ダメ50%軽減(5T)",90,35,{dmgReduce:[50,5]}],
+        ["慈悲の風","HP80回復",100,40,{heal:80}],
+        ["蒸気","30×3Tダメージ",65,20,{dot:["蒸気",30,3,100]}],
+        ["溶岩","100＋火傷(15×4T)",120,50,{dmg:100,dot:["火傷",15,4,100]}],
+        ["溶岩球","90＋火傷(10×3T)",85,30,{dmg:90,dot:["火傷",10,3,100]}],
+        ["溶岩壁","耐久250の壁",110,45,{shield:250}],
+        ["炎雷","130＋麻痺1T",120,50,{dmg:130,cc:["麻痺",1,100]}],
+        ["泥球","40＋速度20%低下",25,5,{dmg:40,debuff:["agi",20,2]}],
+        ["泥壁","耐久120の壁",45,15,{shield:120}],
+        ["泥巨兵","召喚(攻75/耐久350)",160,65,{summon:["泥巨兵",350,75,10]}],
+        ["泥龍","召喚(攻100/耐久400)",220,90,{summon:["泥龍",400,100,5]}],
+        ["濁流","120＋速度30%低下",130,50,{dmg:120,debuff:["agi",30,3]}]
+      ]
+    };
+
+    // =========================================================================
+    // 3. ゲーム状態管理
+    // =========================================================================
+    const state = {
+      turn: 1,
+      currentSide: "player",
+      phase: "idle",
+      player: null,
+      enemy: null,
+      logs: [],
+      mode: "cpu",        // "cpu" | "p2p"
+      isHost: false,
+      stats: {
+        takenHP: 0,
+        dealtHP: 0,
+        spentMP: 0,
+        spentTP: 0
+      },
+      history: []         // リザルト用詳細行動履歴
+    };
+
+    // P2P 通信管理
+    const p2p = {
+      peer: null,
+      conn: null,
+      roomCode: "",
+      prefix: "arcaneduel100-v1-"
+    };
+
+    const dom = {
+      titleScreen: document.getElementById("titleScreen"),
+      battleScreen: document.getElementById("battleScreen"),
+      startMatchBtn: document.getElementById("startMatchBtn"),
+      openP2pBtn: document.getElementById("openP2pBtn"),
+      rematchBtn: document.getElementById("rematchBtn"),
+      returnHomeBtn: document.getElementById("returnHomeBtn"),
+      resultOverlay: document.getElementById("resultOverlay"),
+      resultTitle: document.getElementById("resultTitle"),
+      resultDesc: document.getElementById("resultDesc"),
+      resTakenHP: document.getElementById("resTakenHP"),
+      resDealtHP: document.getElementById("resDealtHP"),
+      resSpentMP: document.getElementById("resSpentMP"),
+      resSpentTP: document.getElementById("resSpentTP"),
+      resultReview: document.getElementById("resultReview"),
+      resultLogScroll: document.getElementById("resultLogScroll"),
+
+      p2pOverlay: document.getElementById("p2pOverlay"),
+      closeP2pBtn: document.getElementById("closeP2pBtn"),
+      p2pChoiceView: document.getElementById("p2pChoiceView"),
+      p2pHostView: document.getElementById("p2pHostView"),
+      p2pJoinView: document.getElementById("p2pJoinView"),
+      btnCreateRoom: document.getElementById("btnCreateRoom"),
+      btnJoinRoomView: document.getElementById("btnJoinRoomView"),
+      hostRoomIdDisplay: document.getElementById("hostRoomIdDisplay"),
+      copyRoomIdBtn: document.getElementById("copyRoomIdBtn"),
+      joinRoomInput: document.getElementById("joinRoomInput"),
+      confirmJoinBtn: document.getElementById("confirmJoinBtn"),
+      p2pBackBtn1: document.getElementById("p2pBackBtn1"),
+      p2pBackBtn2: document.getElementById("p2pBackBtn2"),
+      p2pStatus: document.getElementById("p2pStatus"),
+      turnCounter: document.getElementById("turnCounter"),
+      turnBadge: document.getElementById("turnBadge"),
+      playerSlot: document.getElementById("playerSlot"),
+      enemySlot: document.getElementById("enemySlot"),
+      playerTags: document.getElementById("playerTags"),
+      enemyTags: document.getElementById("enemyTags"),
+      pCardId: document.getElementById("pCardId"),
+      pCardApt: document.getElementById("pCardApt"),
+      pMpText: document.getElementById("pMpText"),
+      pMpBar: document.getElementById("pMpBar"),
+      pTpText: document.getElementById("pTpText"),
+      pTpBar: document.getElementById("pTpBar"),
+      pWeaponText: document.getElementById("pWeaponText"),
+      pDurText: document.getElementById("pDurText"),
+
+      eCardId: document.getElementById("eCardId"),
+      eCardApt: document.getElementById("eCardApt"),
+      eHpText: document.getElementById("eHpText"),
+      eHpBar: document.getElementById("eHpBar"),
+      eResText: document.getElementById("eResText"),
+      eWeaponText: document.getElementById("eWeaponText"),
+      eDurText: document.getElementById("eDurText"),
+
+      hudPlayerName: document.getElementById("hudPlayerName"),
+      hudHpText: document.getElementById("hudHpText"),
+      hudHpBar: document.getElementById("hudHpBar"),
+      hudTpText: document.getElementById("hudTpText"),
+      hudTpBar: document.getElementById("hudTpBar"),
+
+      logArea: document.getElementById("logArea"),
+      submenuArea: document.getElementById("submenuArea"),
+
+      btnPhys: document.getElementById("btnPhys"),
+      btnMagic: document.getElementById("btnMagic"),
+      btnGuard: document.getElementById("btnGuard"),
+      btnWait: document.getElementById("btnWait")
+    };
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function buildSpellPool(apt1, apt2) {
+      const attrs = [apt1, apt2, "普通", "融合"];
+      const pool = [];
+      for (const attr of attrs) {
+        const list = SPELL_DB[attr];
+        if (!list) continue;
+        for (const item of list) {
+          pool.push({
+            id: `${attr}:${item[0]}`,
+            attr,
+            name: item[0],
+            desc: item[1],
+            mp: item[2],
+            tp: item[3],
+            spec: item[4]
+          });
+        }
+      }
+      return pool;
+    }
+
+    function createFighter(raw, side) {
+      const [id, hp, mp, str, vit, dex, agi, intStat, mnd, luk, apt1, apt2] = raw;
+      const maxTP = Math.max(120, Math.round((intStat + mnd) * 1.4));
+      const pool = buildSpellPool(apt1, apt2);
+      const hand = [];
+      for (let i = 0; i < 10; i++) {
+        hand.push(pickRandom(pool));
+      }
+
+      return {
+        side,
+        id,
+        apt1,
+        apt2,
+        maxHP: hp,
+        hp,
+        maxMP: mp,
+        mp,
+        maxTP,
+        tp: Math.round(maxTP * 0.45),
+        str, vit, dex, agi, int: intStat, mnd, luk,
+        weapon: { name: "鉄の剣", atk: 0, dur: 10, maxDur: 10, broken: false },
+        pool,
+        hand,
+        lastSwapped: new Set(),
+        guardMode: null,
+        shield: 0,
+        dots: [],
+        ccs: [],
+        buffs: [],
+        debuffs: [],
+        dmgReduce: 0,
+        dmgReduceTurns: 0,
+        reflectPct: 0,
+        reflectTurns: 0,
+        summon: null
+      };
+    }
+
+    function addLog(text, cls = "") {
+      state.logs.push({ text, cls });
+      if (state.logs.length > 6) state.logs.shift();
+      renderLogs();
+    }
+
+    function recordAction(side, actionName, detail, meta = {}) {
+      state.history.push({
+        turn: state.turn,
+        side,
+        actorId: side === "player" ? state.player.id : state.enemy.id,
+        actionName,
+        detail,
+        ...meta
+      });
+    }
+
+    function resetBattleStats() {
+      state.stats = { dmgDealt: 0, dmgTaken: 0, mpSpent: 0, tpSpent: 0 };
+      state.history = [];
+    }
+
+    function renderLogs() {
+      dom.logArea.innerHTML = "";
+      state.logs.forEach(entry => {
+        const div = document.createElement("div");
+        div.className = `log-line ${entry.cls}`;
+        div.textContent = entry.text;
+        dom.logArea.appendChild(div);
+      });
+    }
+
+    function showFloatingText(side, text, color = "#fff") {
+      const slot = side === "player" ? dom.playerSlot : dom.enemySlot;
+      const el = document.createElement("div");
+      el.className = "float-dmg";
+      el.textContent = text;
+      el.style.color = color;
+      slot.appendChild(el);
+      setTimeout(() => el.remove(), 950);
+    }
+
+    function animateSlot(side, type) {
+      const slot = side === "player" ? dom.playerSlot : dom.enemySlot;
+      slot.classList.remove("hit", "magic-cast");
+      void slot.offsetWidth;
+      slot.classList.add(type);
+      setTimeout(() => slot.classList.remove(type), 450);
+    }
+
+    function updateUI() {
+      const p = state.player;
+      const e = state.enemy;
+      if (!p || !e) return;
+
+      dom.turnCounter.textContent = `TURN ${state.turn}`;
+      if (state.currentSide === "player") {
+        dom.turnBadge.textContent = "あなたのターン";
+      } else {
+        dom.turnBadge.textContent = state.mode === "p2p" ? "相手の行動を待っています..." : "相手のターン";
+      }
+      dom.playerSlot.classList.toggle("active-turn", state.currentSide === "player");
+      dom.enemySlot.classList.toggle("active-turn", state.currentSide === "enemy");
+
+      dom.pCardId.textContent = `No.${p.id}`;
+      dom.pCardApt.textContent = `${p.apt1}・${p.apt2}`;
+      dom.pMpText.textContent = `${p.mp}/${p.maxMP}`;
+      dom.pMpBar.style.width = `${Math.max(0, (p.mp / p.maxMP) * 100)}%`;
+      dom.pTpText.textContent = `${p.tp}/${p.maxTP}`;
+      dom.pTpBar.style.width = `${Math.max(0, (p.tp / p.maxTP) * 100)}%`;
+      dom.pWeaponText.textContent = p.weapon.broken ? `装備: 破損` : `装備: ${p.weapon.name}`;
+      dom.pDurText.textContent = `耐久 ${p.weapon.dur}/${p.weapon.maxDur}`;
+
+      dom.eCardId.textContent = `No.${e.id}`;
+      dom.eCardApt.textContent = `${e.apt1}・${e.apt2}`;
+      dom.eHpText.textContent = `${Math.max(0, e.hp)}/${e.maxHP}`;
+      dom.eHpBar.style.width = `${Math.max(0, (e.hp / e.maxHP) * 100)}%`;
+      dom.eResText.textContent = `${e.mp} / ${e.tp}`;
+      dom.eWeaponText.textContent = e.weapon.broken ? `装備: 破損` : `装備: ${e.weapon.name}`;
+      dom.eDurText.textContent = `耐久 ${e.weapon.dur}/${e.weapon.maxDur}`;
+
+      dom.hudPlayerName.textContent = `YOU No.${p.id}`;
+      dom.hudHpText.textContent = `${Math.max(0, p.hp)}/${p.maxHP}`;
+      dom.hudHpBar.style.width = `${Math.max(0, (p.hp / p.maxHP) * 100)}%`;
+      dom.hudTpText.textContent = `${p.tp}/${p.maxTP}`;
+      dom.hudTpBar.style.width = `${Math.max(0, (p.tp / p.maxTP) * 100)}%`;
+
+      renderTags(p, dom.playerTags);
+      renderTags(e, dom.enemyTags);
+
+      const canAct = state.phase === "playerTurn";
+      dom.btnPhys.disabled = !canAct;
+      dom.btnMagic.disabled = !canAct || hasCC(p, "沈黙");
+      dom.btnGuard.disabled = !canAct;
+      dom.btnWait.disabled = !canAct;
+    }
+
+    function renderTags(f, container) {
+      container.innerHTML = "";
+      if (f.guardMode === "magic") addTag(container, "魔力防御", "guard");
+      if (f.guardMode === "equip") addTag(container, "装備防御", "guard");
+      if (f.shield > 0) addTag(container, `障壁:${f.shield}`, "good");
+      if (f.dmgReduceTurns > 0) addTag(container, `軽減${f.dmgReduce}%`, "good");
+      if (f.reflectTurns > 0) addTag(container, `反射${f.reflectPct}%`, "good");
+      if (f.summon) addTag(container, `${f.summon.name}(${f.summon.hp})`, "summon");
+      f.dots.forEach(d => addTag(container, `${d.type}:${d.turns}T`, "bad"));
+      f.ccs.forEach(c => addTag(container, `${c.type}:${c.turns}T`, "bad"));
+      f.buffs.forEach(b => addTag(container, `強化:${b.turns}T`, "good"));
+      f.debuffs.forEach(d => addTag(container, `弱体:${d.turns}T`, "bad"));
+    }
+
+    function addTag(container, text, cls) {
+      const span = document.createElement("span");
+      span.className = `status-tag ${cls}`;
+      span.textContent = text;
+      container.appendChild(span);
+    }
+
+    function hasCC(f, type) {
+      return f.ccs.some(c => c.type === type);
+    }
+
+    function getAtkMult(f) {
+      let m = 1;
+      f.buffs.forEach(b => { if (b.stat === "atk" || b.stat === "atkDef") m += b.pct / 100; });
+      f.debuffs.forEach(d => { if (d.stat === "atk" || d.stat === "all") m -= d.pct / 100; });
+      return Math.max(0.4, m);
+    }
+
+    // =========================================================================
+    // 4. ダメージ計算・アクション実行
+    // =========================================================================
+    function applyDamage(attacker, defender, rawDmg, isMagic = false) {
+      let dmg = Math.max(1, Math.round(rawDmg));
+
+      if (defender.guardMode === "magic") {
+        dmg = Math.round(dmg * 0.5);
+      } else if (defender.guardMode === "equip") {
+        dmg = Math.round(dmg * 0.4);
+      }
+
+      if (defender.dmgReduceTurns > 0) {
+        dmg = Math.round(dmg * (1 - Math.min(100, defender.dmgReduce) / 100));
+      }
+
+      if (defender.shield > 0 && dmg > 0) {
+        const absorbed = Math.min(defender.shield, dmg);
+        defender.shield -= absorbed;
+        dmg -= absorbed;
+        if (absorbed > 0) {
+          addLog(`  障壁が ${absorbed} ダメージを吸収！（残:${defender.shield}）`, "dim");
+        }
+      }
+
+      defender.hp -= dmg;
+      if (dmg > 0) {
+        if (defender.side === "player") state.stats.takenHP += dmg;
+        if (attacker && attacker.side === "player" && defender.side === "enemy") state.stats.dealtHP += dmg;
+        animateSlot(defender.side, "hit");
+        showFloatingText(defender.side, `-${dmg}`, isMagic ? "#e9d5ff" : "#fda4af");
+      } else {
+        showFloatingText(defender.side, "BLOCK!", "#7dd3fc");
+      }
+
+      if (defender.reflectTurns > 0 && attacker && dmg > 0) {
+        const ref = Math.max(1, Math.round(dmg * (defender.reflectPct / 100)));
+        attacker.hp -= ref;
+        if (attacker.side === "player") state.stats.takenHP += ref;
+        if (defender.side === "player") state.stats.dealtHP += ref;
+        addLog(`  反射結界！ No.${attacker.id} に ${ref} ダメージ反射！`, "warn");
+        showFloatingText(attacker.side, `-${ref}`, "#fbbf24");
+      }
+
+      return dmg;
+    }
+
+    function executePhysical(attacker, defender, forcedRoll = null) {
+      const blind = hasCC(attacker, "盲目");
+      const hitChance = Math.min(98, Math.max(45, 86 + (attacker.dex - defender.agi) * 0.35 - (blind ? 30 : 0)));
+      const hitRoll = forcedRoll ? forcedRoll.hit : randInt(1, 100);
+      if (hitRoll > hitChance) {
+        addLog(`No.${attacker.id} の物理攻撃！ しかし外れた！`, "dim");
+        showFloatingText(defender.side, "MISS", "#94a3b8");
+        recordHistory(attacker, "物理攻撃（ミス）", 0, 0, 0);
+        return;
+      }
+
+      const critChance = Math.min(35, Math.max(5, Math.round(attacker.luk * 0.25)));
+      const isCrit = (forcedRoll ? forcedRoll.crit : randInt(1, 100)) <= critChance;
+      const variance = forcedRoll ? forcedRoll.var : (0.9 + Math.random() * 0.2);
+      const base = (attacker.str * 1.15) + (attacker.weapon.broken ? 0 : attacker.weapon.atk * 0.7);
+      const mitigated = base * (100 / (100 + defender.vit * 0.75));
+      const dmg = Math.round(mitigated * getAtkMult(attacker) * (isCrit ? 1.5 : 1) * variance);
+
+      addLog(`No.${attacker.id} の物理攻撃！${isCrit ? "【会心】" : ""}`, "accent");
+      const dealt = applyDamage(attacker, defender, dmg, false);
+      addLog(`  No.${defender.id} に ${dealt} のダメージ！`, "dmg");
+      recordHistory(attacker, isCrit ? "物理攻撃(会心)" : "物理攻撃", dealt, 0, 0);
+    }
+
+    // 使用したカードを含む8枚をランダムに入れ替え
+    function replaceEightCards(fighter, usedIndex, forcedReplacements = null) {
+      if (forcedReplacements && Array.isArray(forcedReplacements)) {
+        const swappedSet = new Set();
+        forcedReplacements.forEach(item => {
+          fighter.hand[item.idx] = item.spell;
+          swappedSet.add(item.idx);
+        });
+        fighter.lastSwapped = swappedSet;
+        return forcedReplacements;
+      }
+      const indices = new Set([usedIndex]);
+      while (indices.size < 8) {
+        indices.add(randInt(0, fighter.hand.length - 1));
+      }
+      fighter.lastSwapped = new Set(indices);
+      const replacements = [];
+      indices.forEach(idx => {
+        const nextSpell = pickRandom(fighter.pool);
+        fighter.hand[idx] = nextSpell;
+        replacements.push({ idx, spell: nextSpell });
+      });
+      return replacements;
+    }
+
+    function executeMagic(attacker, defender, handIndex, forcedReplacements = null) {
+      const spell = attacker.hand[handIndex];
+      if (!spell || attacker.mp < spell.mp || attacker.tp < spell.tp) return null;
+
+      attacker.mp -= spell.mp;
+      attacker.tp -= spell.tp;
+      if (attacker.side === "player") {
+        state.stats.spentMP += spell.mp;
+        state.stats.spentTP += spell.tp;
+      }
+      animateSlot(attacker.side, "magic-cast");
+      addLog(`No.${attacker.id} は魔法【${spell.name}】(${spell.attr}) を唱えた！`, "magic");
+
+      const s = spell.spec;
+      let totalDealt = 0;
+      if (s.dmg) {
+        const hits = s.hits || 1;
+        for (let i = 0; i < hits; i++) {
+          const scale = (attacker.int * 0.45) * (100 / (100 + defender.mnd * 0.65));
+          const raw = (s.dmg + (i === 0 ? scale : scale * 0.25)) * getAtkMult(attacker);
+          totalDealt += applyDamage(attacker, defender, raw, true);
+        }
+        addLog(`  No.${defender.id} に ${hits > 1 ? `${hits}回合計 ` : ""}${totalDealt} の魔法ダメージ！`, "dmg");
+      }
+
+      if (s.heal) {
+        const amount = s.heal >= 9999 ? attacker.maxHP - attacker.hp : Math.min(attacker.maxHP - attacker.hp, s.heal);
+        attacker.hp += amount;
+        showFloatingText(attacker.side, `+${amount}`, "#6ee7b7");
+        addLog(`  HPが ${amount} 回復した！`, "heal");
+      }
+
+      if (s.shield) {
+        attacker.shield += s.shield;
+        addLog(`  耐久値 ${s.shield} の障壁を展開！`, "heal");
+      }
+
+      if (s.weapon) {
+        const [wName, wAtk, wDur] = s.weapon;
+        attacker.weapon = { name: wName, atk: wAtk, dur: wDur, maxDur: wDur, broken: false };
+        addLog(`  ${wName}(攻${wAtk}/耐久${wDur}) を装備した！`, "accent");
+      }
+
+      if (s.summon) {
+        const [sName, sHp, sAtk, sTurns] = s.summon;
+        attacker.summon = { name: sName, hp: sHp, atk: sAtk, turns: sTurns };
+        addLog(`  ${sName}(攻${sAtk}/耐久${sHp}) を召喚した！`, "magic");
+      }
+
+      if (s.dmgReduce) {
+        attacker.dmgReduce = Math.max(attacker.dmgReduce, s.dmgReduce[0]);
+        attacker.dmgReduceTurns = Math.max(attacker.dmgReduceTurns, s.dmgReduce[1]);
+        addLog(`  被ダメージ ${s.dmgReduce[0]}% 軽減(${s.dmgReduce[1]}T)！`, "heal");
+      }
+
+      if (s.reflect) {
+        attacker.reflectPct = s.reflect[0];
+        attacker.reflectTurns = s.reflect[1];
+        addLog(`  ダメージ ${s.reflect[0]}% 反射結界(${s.reflect[1]}T)！`, "heal");
+      }
+
+      if (s.buff) {
+        attacker.buffs.push({ stat: s.buff[0], pct: s.buff[1], turns: s.buff[2] });
+        addLog(`  能力が上昇した(${s.buff[2]}T)！`, "heal");
+      }
+
+      if (s.debuff) {
+        defender.debuffs.push({ stat: s.debuff[0], pct: s.debuff[1], turns: s.debuff[2] });
+        addLog(`  No.${defender.id} の能力が低下した(${s.debuff[2]}T)！`, "warn");
+      }
+
+      if (s.dot) {
+        const [type, dotDmg, turns, chance] = s.dot;
+        if (randInt(1, 100) <= chance) {
+          defender.dots.push({ type, dmg: dotDmg, turns });
+          addLog(`  No.${defender.id} に ${type}(${dotDmg}×${turns}T) を付与！`, "warn");
+        }
+      }
+
+      if (s.cc) {
+        const [type, turns, chance] = s.cc;
+        if (randInt(1, 100) <= chance) {
+          defender.ccs.push({ type, turns });
+          addLog(`  No.${defender.id} を ${type}(${turns}T) にした！`, "warn");
+        }
+      }
+
+      recordHistory(attacker, `魔法:${spell.name}`, totalDealt, spell.mp, spell.tp);
+      const reps = replaceEightCards(attacker, handIndex, forcedReplacements);
+      if (attacker.side === "player") {
+        addLog("  ※使用したカードを含む手札8枚が入れ替わった！", "dim");
+      }
+      return reps;
+    }
+
+    function executeGuard(fighter, mode) {
+      if (mode === "magic") {
+        if (fighter.mp < 20) return;
+        fighter.mp -= 20;
+        if (fighter.side === "player") state.stats.spentMP += 20;
+        fighter.guardMode = "magic";
+        addLog(`No.${fighter.id} は【魔力防御】を展開！(MP-20 / ダメ50%減)`, "accent");
+        recordHistory(fighter, "魔力防御", 0, 20, 0);
+      } else {
+        if (fighter.weapon.broken || fighter.weapon.dur <= 0) return;
+        fighter.weapon.dur = Math.max(0, fighter.weapon.dur - 2);
+        fighter.guardMode = "equip";
+        addLog(`No.${fighter.id} は【装備防御】！(${fighter.weapon.name} 耐久-2 / ダメ60%減)`, "accent");
+        if (fighter.weapon.dur === 0) {
+          fighter.weapon.broken = true;
+          addLog(`  ※${fighter.weapon.name} の耐久値が0になり破損した！`, "warn");
+        }
+        recordHistory(fighter, "装備防御", 0, 0, 0);
+      }
+    }
+
+    function executeWait(fighter) {
+      const mpRec = Math.max(10, Math.round(fighter.maxMP * 0.05));
+      const tpRec = Math.max(5, Math.round(fighter.maxTP * 0.06));
+      fighter.mp = Math.min(fighter.maxMP, fighter.mp + mpRec);
+      fighter.tp = Math.min(fighter.maxTP, fighter.tp + tpRec);
+      showFloatingText(fighter.side, `+${mpRec}MP +${tpRec}TP`, "#fbbf24");
+      addLog(`No.${fighter.id} は待機して呼吸を整えた。(MP+${mpRec}, TP+${tpRec})`, "warn");
+      recordHistory(fighter, "待機", 0, 0, 0);
+    }
+
+    function recordHistory(actor, actionName, dmg, mp, tp) {
+      state.history.push({
+        turn: state.turn,
+        side: actor.side,
+        id: actor.id,
+        action: actionName,
+        dmg: dmg || 0,
+        mp: mp || 0,
+        tp: tp || 0
+      });
+    }
+
+    // =========================================================================
+    // 5. ターン終了処理（TP 2%回復含む） & リザルト総評生成
+    // =========================================================================
+    function generateBattleReview(pDead, eDead) {
+      const lines = [];
+      const pActions = state.history.filter(h => h.side === "player");
+      const bestAtk = pActions.reduce((best, cur) => (cur.dmg > (best ? best.dmg : -1) ? cur : best), null);
+      const waitCount = pActions.filter(h => h.action === "待機").length;
+      const guardCount = pActions.filter(h => h.action.includes("防御")).length;
+      const missCount = pActions.filter(h => h.action.includes("ミス")).length;
+
+      if (bestAtk && bestAtk.dmg > 0) {
+        lines.push(`・${bestAtk.turn}ターン目の「${bestAtk.action}」（${bestAtk.dmg}ダメージ）が試合を大きく動かした良い手でした！`);
+      } else {
+        lines.push(`・序盤から防御や補助で粘り強く戦えていました。`);
+      }
+
+      if (missCount > 0) {
+        lines.push(`・物理攻撃が${missCount}回外れてしまったのが少し惜しいポイントでした。`);
+      } else if (waitCount >= 2) {
+        lines.push(`・「待機」を${waitCount}回選んだ場面は少しもったいなかったかも…攻め時を見極めるとさらに強くなれます！`);
+      } else if (guardCount > 0) {
+        lines.push(`・ここぞという場面での防御（${guardCount}回）で被ダメージを抑えられました。`);
+      } else {
+        lines.push(`・攻撃の手を緩めず、攻めの姿勢を貫けたのが印象的でした。`);
+      }
+
+      const efficiency = state.stats.spentMP > 0 ? state.stats.dealtHP / state.stats.spentMP : 0;
+      if (efficiency >= 1.5 || (eDead && !pDead)) {
+        lines.push(`・MP/TP管理が上手で、総消費MP ${state.stats.spentMP} / TP ${state.stats.spentTP} に対して効率よくダメージを与えられました！`);
+      } else {
+        lines.push(`・総消費MP ${state.stats.spentMP} / TP ${state.stats.spentTP}。大技と通常魔法を織り交ぜるとさらに安定します。`);
+      }
+      return lines;
+    }
+
+    // =========================================================================
+    // 5. ターン終了処理（TP 2%回復含む）
+    // =========================================================================
+    function processEndOfTurn(fighter, opponent) {
+      if (fighter.summon && fighter.hp > 0 && opponent.hp > 0) {
+        addLog(`  召喚体【${fighter.summon.name}】の攻撃！`, "magic");
+        applyDamage(fighter, opponent, fighter.summon.atk, true);
+        fighter.summon.turns--;
+        if (fighter.summon.turns <= 0) {
+          addLog(`  ${fighter.summon.name} は消滅した。`, "dim");
+          fighter.summon = null;
+        }
+      }
+
+      fighter.dots = fighter.dots.filter(d => {
+        fighter.hp -= d.dmg;
+        if (fighter.side === "player") state.stats.takenHP += d.dmg;
+        if (fighter.side === "enemy") state.stats.dealtHP += d.dmg;
+        showFloatingText(fighter.side, `-${d.dmg}`, "#fb7185");
+        addLog(`  ${d.type}ダメージ！ No.${fighter.id} に ${d.dmg} ダメージ。`, "dmg");
+        d.turns--;
+        return d.turns > 0;
+      });
+
+      fighter.ccs = fighter.ccs.filter(c => (--c.turns) > 0);
+      fighter.buffs = fighter.buffs.filter(b => (--b.turns) > 0);
+      fighter.debuffs = fighter.debuffs.filter(d => (--d.turns) > 0);
+      if (fighter.dmgReduceTurns > 0) fighter.dmgReduceTurns--;
+      if (fighter.reflectTurns > 0) fighter.reflectTurns--;
+
+      const tpHeal = Math.max(1, Math.round(fighter.maxTP * 0.02));
+      fighter.tp = Math.min(fighter.maxTP, fighter.tp + tpHeal);
+      addLog(`  ターン終了：No.${fighter.id} のTPが ${tpHeal} 回復。(2%)`, "dim");
+    }
+
+    function checkBattleEnd() {
+      const pDead = state.player.hp <= 0;
+      const eDead = state.enemy.hp <= 0;
+      if (!pDead && !eDead) return false;
+
+      state.phase = "ended";
+      updateUI();
+
+      if (pDead && eDead) {
+        dom.resultTitle.textContent = "DRAW";
+        dom.resultTitle.style.color = "#fbbf24";
+        dom.resultDesc.textContent = `引き分け ｜ あなた: No.${state.player.id} / 相手: No.${state.enemy.id} / 総ターン数: ${state.turn}`;
+      } else if (eDead) {
+        dom.resultTitle.textContent = "VICTORY!";
+        dom.resultTitle.style.color = "#34d399";
+        dom.resultDesc.textContent = `勝利 ｜ あなた: No.${state.player.id} / 相手: No.${state.enemy.id} / 総ターン数: ${state.turn}`;
+      } else {
+        dom.resultTitle.textContent = "DEFEAT...";
+        dom.resultTitle.style.color = "#f43f5e";
+        dom.resultDesc.textContent = `敗北 ｜ あなた: No.${state.player.id} / 相手: No.${state.enemy.id} / 総ターン数: ${state.turn}`;
+      }
+
+      // リザルト数値
+      dom.resTakenHP.textContent = state.stats.takenHP;
+      dom.resDealtHP.textContent = state.stats.dealtHP;
+      dom.resSpentMP.textContent = state.stats.spentMP;
+      dom.resSpentTP.textContent = state.stats.spentTP;
+
+      // 総評
+      dom.resultReview.innerHTML = "";
+      generateBattleReview(pDead, eDead).forEach(line => {
+        const div = document.createElement("div");
+        div.textContent = line;
+        dom.resultReview.appendChild(div);
+      });
+
+      // 行動ログ見返し
+      dom.resultLogScroll.innerHTML = "";
+      if (state.history.length === 0) {
+        dom.resultLogScroll.innerHTML = `<div class="log-line dim">行動ログはありません。</div>`;
+      } else {
+        state.history.forEach(h => {
+          const row = document.createElement("div");
+          row.className = "history-row";
+          const actorCls = h.side === "player" ? "h-actor-p" : "h-actor-e";
+          const actorLabel = h.side === "player" ? `あなた` : `相手`;
+          const parts = [];
+          if (h.dmg > 0) parts.push(`${h.dmg}ダメ`);
+          if (h.mp > 0) parts.push(`MP-${h.mp}`);
+          if (h.tp > 0) parts.push(`TP-${h.tp}`);
+          row.innerHTML = `
+            <span class="h-turn">T${h.turn}</span>
+            <span class="${actorCls}">${actorLabel}</span>
+            <span class="h-detail">${h.action}</span>
+            <span class="h-num">${parts.join(" / ") || "-"}</span>
+          `;
+          dom.resultLogScroll.appendChild(row);
+        });
+      }
+
+      dom.resultOverlay.classList.add("active");
+      return true;
+    }
+
+    function advanceTurn() {
+      const actor = state.currentSide === "player" ? state.player : state.enemy;
+      const other = state.currentSide === "player" ? state.enemy : state.player;
+      processEndOfTurn(actor, other);
+      updateUI();
+      if (checkBattleEnd()) return;
+
+      state.currentSide = state.currentSide === "player" ? "enemy" : "player";
+      const next = state.currentSide === "player" ? state.player : state.enemy;
+      next.guardMode = null;
+      if (state.currentSide === "player") state.turn++;
+
+      updateUI();
+
+      if (hasCC(next, "凍結") || hasCC(next, "麻痺")) {
+        addLog(`No.${next.id} は状態異常で動けない！`, "warn");
+        state.phase = "animating";
+        setTimeout(advanceTurn, 850);
+        return;
+      }
+
+      if (state.currentSide === "enemy") {
+        if (state.mode === "p2p") {
+          state.phase = "waitingPeer";
+          updateUI();
+        } else {
+          state.phase = "animating";
+          setTimeout(runEnemyAI, 850);
+        }
+      } else {
+        state.phase = "playerTurn";
+        updateUI();
+      }
+    }
+
+    function runEnemyAI() {
+      const ai = state.enemy;
+      const pl = state.player;
+      if (state.phase === "ended") return;
+
+      const usableMagic = ai.hand
+        .map((sp, idx) => ({ sp, idx }))
+        .filter(x => ai.mp >= x.sp.mp && ai.tp >= x.sp.tp);
+
+      if (ai.hp < ai.maxHP * 0.35 && Math.random() < 0.3) {
+        if (!ai.weapon.broken && ai.weapon.dur >= 2) {
+          executeGuard(ai, "equip");
+        } else if (ai.mp >= 20) {
+          executeGuard(ai, "magic");
+        } else {
+          executeWait(ai);
+        }
+      } else if (!hasCC(ai, "沈黙") && usableMagic.length > 0 && Math.random() < 0.65) {
+        const chosen = pickRandom(usableMagic);
+        executeMagic(ai, pl, chosen.idx);
+      } else if (ai.mp < 25 && Math.random() < 0.25) {
+        executeWait(ai);
+      } else {
+        executePhysical(ai, pl);
+      }
+
+      updateUI();
+      if (checkBattleEnd()) return;
+      setTimeout(advanceTurn, 700);
+    }
+
+    // =========================================================================
+    // 6. サブメニュー表示（魔法10枚・防御2択）
+    // =========================================================================
+    function closeSubmenu() {
+      dom.submenuArea.style.display = "none";
+      dom.logArea.style.display = "flex";
+    }
+
+    function openMagicMenu() {
+      if (state.phase !== "playerTurn") return;
+      const p = state.player;
+      dom.logArea.style.display = "none";
+      dom.submenuArea.style.display = "block";
+      dom.submenuArea.innerHTML = `
+        <div class="submenu-header">
+          <span>魔法カード（10枚） ※使うと8枚入れ替え</span>
+          <button class="back-btn" id="closeSubBtn">もどる</button>
+        </div>
+        <div class="magic-grid" id="magicGrid"></div>
+      `;
+      document.getElementById("closeSubBtn").onclick = closeSubmenu;
+
+      const grid = document.getElementById("magicGrid");
+      p.hand.forEach((spell, idx) => {
+        const disabled = p.mp < spell.mp || p.tp < spell.tp;
+        const isNew = p.lastSwapped && p.lastSwapped.has(idx);
+        const btn = document.createElement("button");
+        btn.className = `magic-card${isNew ? " swapped-in" : ""}`;
+        btn.disabled = disabled;
+        btn.innerHTML = `
+          <div class="magic-card-top">
+            <span>${spell.name}${isNew ? " ★" : ""}</span>
+            <span class="magic-attr-tag">${spell.attr}</span>
+          </div>
+          <div class="magic-desc">${spell.desc}</div>
+          <div class="magic-cost">
+            <span>MP:${spell.mp}</span>
+            <span>TP:${spell.tp}</span>
+          </div>
+        `;
+        btn.onclick = () => {
+          closeSubmenu();
+          state.phase = "animating";
+          const reps = executeMagic(p, state.enemy, idx);
+          if (state.mode === "p2p") sendP2P({ type: "action", kind: "magic", handIndex: idx, replacements: reps });
+          updateUI();
+          if (!checkBattleEnd()) setTimeout(advanceTurn, 700);
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    function openGuardMenu() {
+      if (state.phase !== "playerTurn") return;
+      const p = state.player;
+      dom.logArea.style.display = "none";
+      dom.submenuArea.style.display = "block";
+      dom.submenuArea.innerHTML = `
+        <div class="submenu-header" style="color:var(--btn-guard);">
+          <span>防御方法を選択</span>
+          <button class="back-btn" id="closeSubBtn">もどる</button>
+        </div>
+        <div class="guard-grid">
+          <button class="guard-card" id="optMagicGuard" ${p.mp < 20 ? "disabled" : ""}>
+            <strong>魔力防御 (MP 20)</strong>
+            <span class="magic-desc">次の行動まで被ダメージを50%軽減する。</span>
+          </button>
+          <button class="guard-card" id="optEquipGuard" ${(p.weapon.broken || p.weapon.dur <= 0) ? "disabled" : ""}>
+            <strong>装備防御 (耐久 -2)</strong>
+            <span class="magic-desc">${p.weapon.name} で防ぎ被ダメ60%減。(残耐久 ${p.weapon.dur})</span>
+          </button>
+        </div>
+      `;
+      document.getElementById("closeSubBtn").onclick = closeSubmenu;
+      document.getElementById("optMagicGuard").onclick = () => {
+        closeSubmenu();
+        state.phase = "animating";
+        executeGuard(p, "magic");
+        if (state.mode === "p2p") sendP2P({ type: "action", kind: "guard", mode: "magic" });
+        updateUI();
+        setTimeout(advanceTurn, 650);
+      };
+      document.getElementById("optEquipGuard").onclick = () => {
+        closeSubmenu();
+        state.phase = "animating";
+        executeGuard(p, "equip");
+        if (state.mode === "p2p") sendP2P({ type: "action", kind: "guard", mode: "equip" });
+        updateUI();
+        setTimeout(advanceTurn, 650);
+      };
+    }
+
+    // =========================================================================
+    // 7. マッチ開始・P2P通信・イベント紐付け
+    // =========================================================================
+    function resetMatchStats() {
+      state.turn = 1;
+      state.logs = [];
+      state.history = [];
+      state.stats = { takenHP: 0, dealtHP: 0, spentMP: 0, spentTP: 0 };
+    }
+
+    function startMatch() {
+      state.mode = "cpu";
+      dom.resultOverlay.classList.remove("active");
+      dom.titleScreen.style.display = "none";
+      dom.battleScreen.classList.add("active");
+      closeSubmenu();
+      resetMatchStats();
+
+      const i1 = randInt(0, RAW_CHARACTERS.length - 1);
+      let i2 = randInt(0, RAW_CHARACTERS.length - 1);
+      while (i2 === i1) i2 = randInt(0, RAW_CHARACTERS.length - 1);
+
+      state.player = createFighter(RAW_CHARACTERS[i1], "player");
+      state.enemy = createFighter(RAW_CHARACTERS[i2], "enemy");
+
+      if (state.player.agi > state.enemy.agi) {
+        state.currentSide = "player";
+      } else if (state.enemy.agi > state.player.agi) {
+        state.currentSide = "enemy";
+      } else {
+        state.currentSide = Math.random() < 0.5 ? "player" : "enemy";
+      }
+
+      addLog(`対戦開始！ No.${state.player.id}(${state.player.apt1}・${state.player.apt2}) VS No.${state.enemy.id}(${state.enemy.apt1}・${state.enemy.apt2})`, "accent");
+      addLog(`AGI判定：No.${state.currentSide === "player" ? state.player.id : state.enemy.id} が先攻！`, "warn");
+
+      updateUI();
+      if (state.currentSide === "player") {
+        state.phase = "playerTurn";
+      } else {
+        state.phase = "animating";
+        setTimeout(runEnemyAI, 850);
+      }
+      updateUI();
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function setP2pStatus(msg, isError = false) {
+      dom.p2pStatus.textContent = msg;
+      dom.p2pStatus.classList.toggle("error", isError);
+    }
+
+    function showP2pSub(view) {
+      dom.p2pChoiceView.style.display = view === "choice" ? "block" : "none";
+      dom.p2pHostView.style.display = view === "host" ? "block" : "none";
+      dom.p2pJoinView.style.display = view === "join" ? "block" : "none";
+      setP2pStatus("");
+    }
+
+    function cleanupP2P() {
+      if (p2p.conn) { try { p2p.conn.close(); } catch (e) {} p2p.conn = null; }
+      if (p2p.peer) { try { p2p.peer.destroy(); } catch (e) {} p2p.peer = null; }
+    }
+
+    function sendP2P(payload) {
+      if (p2p.conn && p2p.conn.open) {
+        p2p.conn.send(payload);
+      }
+    }
+
+    function hostInitP2PMatch() {
+      const iHost = randInt(0, RAW_CHARACTERS.length - 1);
+      let iGuest = randInt(0, RAW_CHARACTERS.length - 1);
+      while (iGuest === iHost) iGuest = randInt(0, RAW_CHARACTERS.length - 1);
+
+      const hostFighter = createFighter(RAW_CHARACTERS[iHost], "player");
+      const guestFighter = createFighter(RAW_CHARACTERS[iGuest], "enemy");
+      let first = "host";
+      if (guestFighter.agi > hostFighter.agi) first = "guest";
+      else if (guestFighter.agi === hostFighter.agi) first = Math.random() < 0.5 ? "host" : "guest";
+
+      const initPayload = {
+        type: "init",
+        hostFighter: { raw: RAW_CHARACTERS[iHost], hand: hostFighter.hand, tp: hostFighter.tp },
+        guestFighter: { raw: RAW_CHARACTERS[iGuest], hand: guestFighter.hand, tp: guestFighter.tp },
+        first
+      };
+      sendP2P(initPayload);
+      applyP2PInit(initPayload, true);
+    }
+
+    function applyP2PInit(data, amHost) {
+      state.mode = "p2p";
+      state.isHost = amHost;
+      dom.p2pOverlay.classList.remove("active");
+      dom.resultOverlay.classList.remove("active");
+      dom.titleScreen.style.display = "none";
+      dom.battleScreen.classList.add("active");
+      closeSubmenu();
+      resetMatchStats();
+
+      const myData = amHost ? data.hostFighter : data.guestFighter;
+      const opData = amHost ? data.guestFighter : data.hostFighter;
+
+      state.player = createFighter(myData.raw, "player");
+      state.player.hand = myData.hand;
+      state.player.tp = myData.tp;
+
+      state.enemy = createFighter(opData.raw, "enemy");
+      state.enemy.hand = opData.hand;
+      state.enemy.tp = opData.tp;
+
+      const iAmFirst = (amHost && data.first === "host") || (!amHost && data.first === "guest");
+      state.currentSide = iAmFirst ? "player" : "enemy";
+      state.phase = iAmFirst ? "playerTurn" : "waitingPeer";
+
+      addLog(`【コード対戦開始】No.${state.player.id}(${state.player.apt1}・${state.player.apt2}) VS No.${state.enemy.id}(${state.enemy.apt1}・${state.enemy.apt2})`, "accent");
+      addLog(`AGI判定：No.${iAmFirst ? state.player.id : state.enemy.id} が先攻！`, "warn");
+      updateUI();
+    }
+
+    function bindP2PConn(conn, isHost) {
+      p2p.conn = conn;
+      conn.on("open", () => {
+        if (isHost) {
+          setP2pStatus("相手が参加しました！対戦を開始します...");
+          hostInitP2PMatch();
+        } else {
+          setP2pStatus("接続成功！ホストからの対戦データを待っています...");
+        }
+      });
+
+      conn.on("data", data => {
+        if (!data || !data.type) return;
+        if (data.type === "init") {
+          applyP2PInit(data, false);
+        } else if (data.type === "rematchReq" && state.isHost) {
+          hostInitP2PMatch();
+        } else if (data.type === "action") {
+          if (state.phase === "ended") return;
+          if (data.kind === "phys") {
+            executePhysical(state.enemy, state.player, data.roll);
+          } else if (data.kind === "magic") {
+            executeMagic(state.enemy, state.player, data.handIndex, data.replacements);
+          } else if (data.kind === "guard") {
+            executeGuard(state.enemy, data.mode);
+          } else if (data.kind === "wait") {
+            executeWait(state.enemy);
+          }
+          updateUI();
+          if (!checkBattleEnd()) setTimeout(advanceTurn, 700);
+        }
+      });
+
+      conn.on("close", () => {
+        if (state.phase !== "ended" && state.mode === "p2p") {
+          addLog("相手との接続が切断されました。", "warn");
+        }
+      });
+
+      conn.on("error", () => {
+        setP2pStatus("通信エラーが発生しました。もう一度お試しください。", true);
+      });
+    }
+
+    function returnToHome() {
+      cleanupP2P();
+      state.mode = "cpu";
+      state.phase = "idle";
+      dom.resultOverlay.classList.remove("active");
+      dom.p2pOverlay.classList.remove("active");
+      dom.battleScreen.classList.remove("active");
+      dom.titleScreen.style.display = "flex";
+    }
+
+    dom.startMatchBtn.onclick = startMatch;
+    dom.returnHomeBtn.onclick = returnToHome;
+
+    dom.rematchBtn.onclick = () => {
+      if (state.mode === "p2p" && p2p.conn && p2p.conn.open) {
+        if (state.isHost) {
+          hostInitP2PMatch();
+        } else {
+          sendP2P({ type: "rematchReq" });
+          dom.resultDesc.textContent = "再戦リクエストを送信しました。ホストの開始を待っています...";
+        }
+      } else {
+        startMatch();
+      }
+    };
+
+    dom.openP2pBtn.onclick = () => {
+      if (typeof Peer === "undefined") {
+        dom.p2pOverlay.classList.add("active");
+        showP2pSub("choice");
+        setP2pStatus("PeerJSの読み込みに失敗しました。ネット接続を確認してください。", true);
+        return;
+      }
+      showP2pSub("choice");
+      dom.p2pOverlay.classList.add("active");
+    };
+
+    dom.closeP2pBtn.onclick = () => {
+      cleanupP2P();
+      dom.p2pOverlay.classList.remove("active");
+    };
+    dom.p2pBackBtn1.onclick = () => { cleanupP2P(); showP2pSub("choice"); };
+    dom.p2pBackBtn2.onclick = () => { cleanupP2P(); showP2pSub("choice"); };
+
+    dom.btnCreateRoom.onclick = () => {
+      cleanupP2P();
+      showP2pSub("host");
+      const code = generateRoomCode();
+      p2p.roomCode = code;
+      dom.hostRoomIdDisplay.textContent = code;
+      setP2pStatus("ルームを作成しています...");
+      try {
+        p2p.peer = new Peer(p2p.prefix + code);
+        p2p.peer.on("open", () => {
+          setP2pStatus("相手の参加を待機中...");
+        });
+        p2p.peer.on("connection", conn => {
+          bindP2PConn(conn, true);
+        });
+        p2p.peer.on("error", () => {
+          setP2pStatus("ルーム作成に失敗しました。再度お試しください。", true);
+        });
+      } catch (e) {
+        setP2pStatus("接続の初期化に失敗しました。", true);
+      }
+    };
+
+    dom.copyRoomIdBtn.onclick = () => {
+      const code = dom.hostRoomIdDisplay.textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      setP2pStatus(`ルームID「${code}」をコピーしました！`);
+    };
+
+    dom.btnJoinRoomView.onclick = () => {
+      cleanupP2P();
+      showP2pSub("join");
+      dom.joinRoomInput.value = "";
+      dom.joinRoomInput.focus();
+    };
+
+    dom.confirmJoinBtn.onclick = () => {
+      const code = dom.joinRoomInput.value.trim().toUpperCase();
+      if (code.length !== 6) {
+        setP2pStatus("6桁のルームIDを入力してください。", true);
+        return;
+      }
+      cleanupP2P();
+      setP2pStatus(`ルーム「${code}」に接続中...`);
+      try {
+        p2p.peer = new Peer();
+        p2p.peer.on("open", () => {
+          const conn = p2p.peer.connect(p2p.prefix + code);
+          bindP2PConn(conn, false);
+        });
+        p2p.peer.on("error", () => {
+          setP2pStatus("ルームが見つからないか、接続がタイムアウトしました。", true);
+        });
+      } catch (e) {
+        setP2pStatus("接続エラーが発生しました。", true);
+      }
+    };
+
+    dom.btnPhys.onclick = () => {
+      if (state.phase !== "playerTurn") return;
+      closeSubmenu();
+      state.phase = "animating";
+      const roll = { hit: randInt(1, 100), crit: randInt(1, 100), var: 0.9 + Math.random() * 0.2 };
+      executePhysical(state.player, state.enemy, roll);
+      if (state.mode === "p2p") sendP2P({ type: "action", kind: "phys", roll });
+      updateUI();
+      if (!checkBattleEnd()) setTimeout(advanceTurn, 700);
+    };
+
+    dom.btnMagic.onclick = openMagicMenu;
+    dom.btnGuard.onclick = openGuardMenu;
+
+    dom.btnWait.onclick = () => {
+      if (state.phase !== "playerTurn") return;
+      closeSubmenu();
+      state.phase = "animating";
+      executeWait(state.player);
+      if (state.mode === "p2p") sendP2P({ type: "action", kind: "wait" });
+      updateUI();
+      setTimeout(advanceTurn, 650);
+    };
+  </script>
+</body>
+</html>
